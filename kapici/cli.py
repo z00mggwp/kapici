@@ -69,8 +69,7 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
 
     gates = {camera.name: (Gate(camera.gate), camera.direction) for camera in settings.cameras}
     password = os.environ.get("KAPICI_SIFRE") or settings.web_password
-    live = Live(store, {c.name: c.direction for c in settings.cameras},
-                settings.rules.min_confidence)
+    live = Live(store, {c.name: c.direction for c in settings.cameras}, settings.rules)
     server = make_server(store, gates, settings.web_host, settings.web_port, password, live)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     log.info("Panel: http://%s:%s", settings.web_host, server.server_address[1])
@@ -78,11 +77,12 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
     def watch(camera: config.Camera) -> None:
         engine = Engine(store, gates[camera.name][0].open, camera.name, camera.direction,
                         camera.open_for_all, settings.rules)
-        for now, frame in frames(camera.source, settings.fps, stop):
+        stream = frames(camera.source, settings.fps, stop)
+        for number, (now, frame) in enumerate(stream):
             try:
                 view = _crop(frame, camera.crop)
                 with model_lock:
-                    reads = recognizer(view)
+                    reads = recognizer(view, wide=number % 2 == 0)
                 live.update(camera.name, view, reads)
                 photo = _photo_saver(settings.photo_dir, view) if settings.photo_dir else None
                 engine.feed(reads, now, photo)

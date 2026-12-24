@@ -4,6 +4,7 @@ import threading
 import time
 from dataclasses import dataclass
 
+from .engine import Rules
 from .plates import match, normalize
 
 _STALE = 5.0  # bu kadar saniye kare gelmezse kamera "görüntü yok" sayılır
@@ -18,11 +19,11 @@ class Sighting:
 
 
 class Live:
-    def __init__(self, store, cameras: dict[str, str], min_confidence: float = 0.6):
+    def __init__(self, store, cameras: dict[str, str], rules: Rules | None = None):
         """`cameras`: kamera adı -> yön."""
         self.cameras = dict(cameras)
         self._store = store
-        self._min_confidence = min_confidence
+        self._rules = rules or Rules()
         self._lock = threading.Lock()
         self._latest: dict[str, tuple] = {}
 
@@ -49,7 +50,7 @@ class Live:
         found = []
         for read in item[2]:
             text = normalize(read.text)
-            if read.confidence >= self._min_confidence and 5 <= len(text) <= 10:
+            if self._rules.trusts(read) and 5 <= len(text) <= 10:
                 plate = match(text, residents) or text
                 found.append(Sighting(plate, read.confidence, read.box))
         return found

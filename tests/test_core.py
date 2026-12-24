@@ -172,3 +172,11 @@ def test_backup_round_trip_and_rotation(store, tmp_path):
     store.remove("34ABC123")
     store.import_csv((folder / files[-1]).read_text(encoding="utf-8-sig"))
     assert store.residents() == saved
+
+
+def test_one_doubtful_letter_discards_the_read(store):
+    store.add("34ABC123")
+    engine, opened = make_engine(store)
+    for step in range(10):
+        engine.feed([Read("34ABC123", 0.95, weakest=0.5)], step / 5)
+    assert opened == []

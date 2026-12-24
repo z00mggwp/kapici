@@ -18,6 +18,7 @@ class Read:
     text: str
     confidence: float
     box: tuple[int, int, int, int] | None = None  # sol, üst, sağ, alt
+    weakest: float = 1.0  # en emin olunmayan harfin güveni
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,10 @@ class Rules:
     window: float = 3.0  # bu kadar saniye içinde
     min_confidence: float = 0.6
     cooldown: float = 30.0  # araç görüntüden çıktıktan sonra tekrar açmadan önce
+    min_char: float = 0.8  # tek bir harf bile bundan şüpheliyse o okuma sayılmaz
+
+    def trusts(self, read: "Read") -> bool:
+        return read.confidence >= self.min_confidence and read.weakest >= self.min_char
 
 
 class Engine:
@@ -49,7 +54,7 @@ class Engine:
         plates = set()
         for read in reads:
             text = normalize(read.text)
-            if read.confidence >= self.rules.min_confidence and 5 <= len(text) <= 10:
+            if self.rules.trusts(read) and 5 <= len(text) <= 10:
                 plates.add(match(text, residents) or text)
 
         for plate in [p for p, (until, _) in self._quiet.items() if now >= until]:

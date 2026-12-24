@@ -117,10 +117,28 @@ paneli yalnızca yetkililere açın. Bu yazılım hukuki uygunluğu sizin yerini
 
 ## Test durumu
 
-Otomatik testler uydurma plakalarla üretilen **sentetik** görüntüler ve sahte bir röle
-kullanır. Gerçek kamerada, gece ve yağmurda doğruluk henüz ölçülmedi; kendi kapınızda
-`deneme` modunda denemeden gerçek röleye bağlamayın. Sonuçlarınızı bir issue olarak
-yazarsanız çok işe yarar (fotoğraflarda plakayı kapatın).
+Testler ve ölçümler uydurma plakalarla üretilen **sentetik** görüntüler kullanır. Gerçek
+kamerada henüz denenmedi; gerçek hayatta sonuçlar bundan kötü olabilir. Kendi kapınızda
+`deneme` modunda denemeden gerçek röleye bağlamayın.
+
+Tek karede okuma (60 plaka, `python tests/olcum.py`). "Yanlış": güvenilir sayılan ama hatalı
+okuma. Kapı açılması için ayrıca aynı plakanın 3 karede görülmesi gerekir.
+
+| Koşul | Doğru | Yanlış |
+| --- | --- | --- |
+| Temiz | %98 | %0 |
+| Karanlık | %95 | %3 |
+| Çok karanlık | %80 | %5 |
+| 30° / 50° açı | %98 / %95 | %0 / %2 |
+| Yağmur ve damla | %97 | %0 |
+| Far parlaması | %95 | %0 |
+| Küçük plaka (120 / 75 piksel) | %85 / %100 | %0 |
+| Gece, hareket ve açı birlikte | %92 | %5 |
+| **Güçlü hareket bulanıklığı** | **%53** | %2 |
+
+En zayıf nokta hareket bulanıklığı: enstantaneyi kısa tutun ve kamerayı aracın yavaşladığı
+yere çevirin. Gerçek sonuçlarınızı bir issue olarak yazarsanız çok işe yarar (fotoğraflarda
+plakayı kapatın).
 
 ## Teşekkür
 

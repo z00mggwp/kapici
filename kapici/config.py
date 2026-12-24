@@ -44,8 +44,8 @@ def load(path: str | Path) -> Config:
     _only(data, {"genel", "panel", "kapi", "kamera"}, "Dosya")
     general, web = data.get("genel", {}), data.get("panel", {})
     gates = data.get("kapi", {})
-    _only(general, {"veritabani", "en_az_okuma", "pencere", "en_dusuk_guven", "bekleme",
-                    "kare_hizi", "kayit_gunu", "foto_klasoru",
+    _only(general, {"veritabani", "en_az_okuma", "pencere", "en_dusuk_guven", "en_dusuk_harf",
+                    "bekleme", "kare_hizi", "kayit_gunu", "foto_klasoru",
                     "yedek_klasoru"}, "[genel]")
     _only(web, {"adres", "port", "sifre"}, "[panel]")
     base = path.resolve().parent
@@ -82,6 +82,7 @@ def load(path: str | Path) -> Config:
             window=float(general.get("pencere", defaults.window)),
             min_confidence=float(general.get("en_dusuk_guven", defaults.min_confidence)),
             cooldown=float(general.get("bekleme", defaults.cooldown)),
+            min_char=float(general.get("en_dusuk_harf", defaults.min_char)),
         ),
         fps=float(general.get("kare_hizi", 5)),
         keep_days=int(general.get("kayit_gunu", 30)),

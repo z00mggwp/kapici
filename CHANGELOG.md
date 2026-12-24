@@ -1,5 +1,12 @@
 # Değişiklikler
 
+## 0.3.0
+
+- Uzaktaki (küçük) plakalar için ikinci bir algılayıcı.
+- Tek bir harfi bile şüpheli olan okuma sayılmıyor (`en_dusuk_harf`); sentetik ölçümde
+  hatalı okuma belirgin biçimde azaldı.
+- `tests/olcum.py`: zor koşullarda okuma ölçümü.
+
 ## 0.2.0
 
 - Düzeltme: kapıda beklerken kaydedilen araca kapı açılmıyordu.

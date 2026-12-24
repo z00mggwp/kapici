@@ -72,3 +72,13 @@ def test_setup_check_reports_camera_plate_and_relay(recognizer, tmp_path):
     said.clear()
     assert not check(config.load(path), recognizer, tmp_path, said.append, wait=1)
     assert said[0].startswith("HATA")
+
+
+def test_far_plate_needs_the_second_detector(recognizer):
+    image = scene("34 ABC 123")
+    small = cv2.resize(image, None, fx=0.4, fy=0.4, interpolation=cv2.INTER_AREA)
+    canvas = image.copy()
+    canvas[:] = (90, 92, 96)
+    canvas[192:192 + small.shape[0], 288:288 + small.shape[1]] = small
+    assert recognizer(canvas, wide=False) == []
+    assert [r.text for r in recognizer(canvas)] == ["34ABC123"]
