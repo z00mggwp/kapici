@@ -5,16 +5,17 @@ import threading
 from pathlib import Path
 
 from .camera import frames
-from .config import Camera, Config
+from .config import Config
 from .gate import Gate
 from .plates import display
 
 
-def _grab(camera: Camera, wait: float):
+def grab(source, wait: float):
+    """Kaynaktan tek kare; `wait` saniyede gelmezse None."""
     stop = threading.Event()
     timer = threading.Timer(wait, stop.set)
     timer.start()
-    stream = frames(camera.source, 5, stop)
+    stream = frames(source, 5, stop)
     try:
         return next((frame for _, frame in stream), None)
     finally:
@@ -31,7 +32,7 @@ def check(settings: Config, recognizer, folder: Path, say=print, wait: float = 1
     if not good:
         say("HATA  Ayar dosyasında hiç [[kamera]] yok.")
     for camera in settings.cameras:
-        frame = _grab(camera, wait)
+        frame = grab(camera.source, wait)
         if frame is None:
             good = False
             say(f"HATA  {camera.name}: görüntü alınamadı "

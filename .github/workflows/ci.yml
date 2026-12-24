@@ -27,6 +27,10 @@ jobs:
           call kontrol.bat > kontrol.txt 2>&1 || ver >nul
           type kontrol.txt
           findstr /C:"HATA  giris" kontrol.txt
+          rem Sihirbaz: 0 ile vazgecince dosyaya dokunmadan cikmali.
+          echo 0| call kamera-ayarla.bat > kamera.txt 2>&1 || ver >nul
+          type kamera.txt
+          findstr /C:"IP kamera" kamera.txt
           .venv\Scripts\kapici --version
           call otomatik-baslat.bat
           type "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\kapici-baslat.bat"

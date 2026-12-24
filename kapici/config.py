@@ -42,8 +42,8 @@ def _only(table: dict, allowed: set[str], where: str) -> None:
 
 def load(path: str | Path) -> Config:
     path = Path(path)
-    with path.open("rb") as handle:
-        data = tomllib.load(handle)
+    # utf-8-sig: Not Defteri dosyanın başına görünmez bir işaret (BOM) koyabiliyor.
+    data = tomllib.loads(path.read_bytes().decode("utf-8-sig"))
     _only(data, {"genel", "panel", "kapi", "kamera", "bildirim"}, "Dosya")
     general, web = data.get("genel", {}), data.get("panel", {})
     gates = data.get("kapi", {})

@@ -2,6 +2,9 @@
 
 ## Yayımlanmadı
 
+- `kapici kamera` / `kamera-ayarla.bat`: kamerayı sorularla bağlar, görüntüyü dener, ayar
+  dosyasını kendisi yazar. `kur.bat` ilk kurulumda bunu açar.
+- Düzeltme: başında BOM olan `kapici.toml` okunamıyordu.
 - README'de "yalnızca kamera ve bilgisayar" başlangıç yolu, `kontrol.bat`.
 - `kur.bat` USB röle desteğini de kuruyor.
 - Düzeltme: Windows'ta çıktı yönlendirildiğinde Türkçe harf yüzünden komutlar çöküyordu.

@@ -32,22 +32,15 @@ kaydeder, kapıya hiç dokunmaz. Windows için:
 1. [python.org](https://www.python.org/downloads/)'dan 64 bit **Python 3.13** kurun.
 2. [Kapıcı'yı ZIP olarak indirin](https://github.com/z00mggwp/kapici/archive/refs/heads/main.zip),
    klasöre çıkarın, `kur.bat` dosyasına çift tıklayın.
-3. `kapici.toml` dosyasını Not Defteri ile açın ve `kaynak` satırını değiştirin.
-   `tur = "deneme"` satırı olduğu gibi kalsın.
+3. Açılan sorularda kameranızı seçin: USB, Hikvision, Dahua, Tapo ya da başka bir RTSP
+   adresi. IP kamerada adresi, kullanıcı adını ve parolayı yazmanız yeter. Kapıcı görüntüyü
+   dener, `kapici.toml` dosyasını kendisi yazar ve kameranın gördüğü kareyi açar. Sonradan
+   değiştirmek için `kamera-ayarla.bat` dosyasına çift tıklayın.
 
-   | Kameranız | `kaynak` satırı |
-   | --- | --- |
-   | USB (web kamerası) | `kaynak = "0"` (açılmazsa `"1"`) |
-   | IP, Hikvision | `kaynak = "rtsp://kullanici:parola@192.168.1.64:554/Streaming/Channels/101"` |
-   | IP, Dahua | `kaynak = "rtsp://kullanici:parola@192.168.1.108:554/cam/realmonitor?channel=1&subtype=0"` |
-   | IP, TP-Link Tapo | `kaynak = "rtsp://kullanici:parola@192.168.1.50:554/stream1"` |
-
-   IP adresi, kameranızın uygulamasında ya da modemin cihaz listesinde yazar. Başka markada
-   "marka adı + RTSP adresi" diye arayın. Parolada `@` varsa `%40`, `#` varsa `%23` yazın.
-   Yalnızca kendi uygulamasıyla izlenen, RTSP vermeyen kameralar çalışmaz.
-4. `kontrol.bat` dosyasına çift tıklayın. Görüntü geliyorsa `TAMAM` yazar ve kameranın
-   gördüğü kareyi `kontrol-giris.jpg` olarak kaydeder.
-5. `baslat.bat` ile çalıştırın, <http://127.0.0.1:8450> adresinde şifrenizi belirleyin,
+   IP adresi, kameranızın uygulamasında ya da modemin cihaz listesinde yazar. Tapo'da önce
+   uygulamadan bir "kamera hesabı" açın. Yalnızca kendi uygulamasıyla izlenen, RTSP vermeyen
+   kameralar çalışmaz.
+4. `baslat.bat` ile çalıştırın, <http://127.0.0.1:8450> adresinde şifrenizi belirleyin,
    **Sakinler** sayfasına plakaları ekleyin.
 
 Birkaç gün böyle izleyin: **Geçmiş** sayfasında doğru okuyorsa röle alın.
@@ -117,7 +110,8 @@ Kamera ──ağ──> Bilgisayar (Kapıcı) ──ağ/USB──> Röle ──2
 64 bit Python 3.11, 3.12 ya da 3.13 gerekir.
 
 **Windows:** repoyu indirip (Code > Download ZIP) klasörde `kur.bat` dosyasına çift tıklayın,
-`kapici.toml` içine kamera adresini yazın, sonra `baslat.bat`. Aşağıdaki komutları
+Kamerayı `kamera-ayarla.bat` ile bağlayın (ya da `kapici.toml` içine adresini yazın), sonra
+`baslat.bat`. Aşağıdaki komutları
 `.venv\Scripts\kapici` ile çalıştırabilirsiniz.
 
 **Linux / macOS:**
@@ -140,6 +134,7 @@ kapici ekle "06 KLM 45" --daire 2 --son-gun 2027-01-15    # misafir
 kapici ekle "35 TR 4096" --gunler 25 --saat 09:00-17:00   # salı ve cuma
 kapici ice-aktar ornek/sakinler.csv     # toplu yükleme
 kapici kapi-test giris                  # röle bağlantısını dene
+kapici kamera                           # sorularla kamerayı bağlar
 kapici kontrol                          # kamera, okuma ve röle tamam mı? (kapıyı açmaz)
 kapici calistir                         # izlemeye başla
 ```

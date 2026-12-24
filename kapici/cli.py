@@ -159,6 +159,7 @@ def _parser() -> argparse.ArgumentParser:
     history.add_argument("-n", type=int, default=30)
     read = sub.add_parser("oku", help="fotoğraftaki plakayı oku (deneme)")
     read.add_argument("foto")
+    sub.add_parser("kamera", help="sorularla kamerayı bağla (dosya düzenlemeden)")
     sub.add_parser("kontrol", help="kurulumu denetle (kapıyı açmaz)")
     demo = sub.add_parser("demo", help="kamerasız deneme (uydurma araçlar, şifre: demo)")
     demo.add_argument("--port", type=int, default=8450)
@@ -208,6 +209,11 @@ def main(argv: list[str] | None = None) -> int:
             log.info("Deneme modu: panel http://127.0.0.1:%s, şifre: demo", args.port)
             run(demo_settings(args.port))
             return 0
+
+        if args.command == "kamera":  # ayar dosyası henüz yoksa da çalışır
+            from .wizard import setup
+
+            return 0 if setup(Path(args.ayar)) else 1
 
         settings = config.load(args.ayar)
         if args.command == "calistir":
@@ -275,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{when}  {e.plate or '-':11} {e.direction:6} {e.camera:8} "
                       f"{DECISIONS.get(e.decision, e.decision)}")
         return 0
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         return 0
     except (OSError, ValueError, GateError) as error:
         print(f"Hata: {error}", file=sys.stderr)
