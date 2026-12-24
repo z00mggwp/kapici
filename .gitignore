@@ -5,6 +5,6 @@ build/
 dist/
 *.db
 *.db-*
-kapici.toml
+/kapici.toml
 fotograflar/
-*.jpg
+/*.jpg
