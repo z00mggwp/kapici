@@ -19,3 +19,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: pytest
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call kur.bat
+          .venv\Scripts\kapici --version

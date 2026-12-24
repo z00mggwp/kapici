@@ -66,6 +66,29 @@ const register = (item) => {
   link.href = "/sakinler?plaka=" + encodeURIComponent(item.plate);
   return link;
 };
+// Aynı veri yeniden çizilmez; yoksa düğmeye basarken düğme değişir.
+const drawn = new WeakMap();
+const changed = (box, data) => {
+  const key = JSON.stringify(data);
+  if (drawn.get(box) === key) return false;
+  drawn.set(box, key);
+  return true;
+};
+const guest = (item) => {
+  const button = el("button", "Bugün için izin ver");
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    const flat = prompt(item.shown + " bugün girebilecek. Hangi daireye? (boş olabilir)", "");
+    if (flat === null) return;
+    const token = document.querySelector("[data-token]").dataset.token;
+    const reply = await fetch("/misafir", {
+      method: "POST",
+      body: new URLSearchParams({ token, plaka: item.plate, daire: flat }),
+    });
+    if (!reply.ok) alert("Kaydedilemedi: sayfayı yenileyip tekrar deneyin.");
+  });
+  return button;
+};
 const table = (box, headers, rows) => {
   if (!rows.length) { box.replaceChildren(el("p", "Henüz kayıt yok.", "dim")); return; }
   const t = el("table"), head = el("tr");
@@ -104,21 +127,25 @@ if (events) {
       const data = await reply.json();
       data.cameras.forEach((camera, index) => {
         const box = document.getElementById("seen" + index);
+        if (!changed(box, [camera.online, camera.seen])) return;
         const parts = camera.seen.flatMap((s) => {
           const row = el("span", undefined, "row");
           row.append(plate(s), tag(s));
           if (who(s)) row.append(el("strong", who(s)));
+          if (!s.good) row.append(guest(s));
           if (!s.registered) row.append(register(s));
           return [row];
         });
         box.replaceChildren(...(parts.length ? parts
           : [el("span", camera.online ? "Görüntüde plaka yok" : "Kamera bağlı değil", "dim")]));
       });
-      table(events, ["Zaman", "Plaka", "Kim", "Kamera", "Sonuç", ""], data.events.map((e) => [
+      const columns = ["Zaman", "Plaka", "Kim", "Kamera", "Sonuç", ""];
+      if (changed(events, data.events)) table(events, columns, data.events.map((e) => [
         e.when, e.plate ? plate(e) : "-", who(e) || "-",
         e.camera + " (" + e.direction + ")", tag(e),
         e.plate && !e.registered ? register(e) : ""]));
-      table(document.getElementById("inside"), ["Plaka", "Kim", "Giriş"],
+      const inside = document.getElementById("inside");
+      if (changed(inside, data.inside)) table(inside, ["Plaka", "Kim", "Giriş"],
         data.inside.map((e) => [plate(e), who(e) || "-", e.when]));
       document.getElementById("count").textContent = data.inside.length;
       document.getElementById("stale").hidden = true;

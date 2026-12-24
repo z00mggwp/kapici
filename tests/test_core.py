@@ -139,3 +139,36 @@ def test_open_for_all_and_relay_failure(store):
     # Kısa süre sonra yeniden dener.
     results = [r for now in (6.0, 6.1, 6.2) for r in failing.feed(GOOD, now)]
     assert results == [("34ABC123", "role_hatasi")]
+
+
+def test_waiting_car_opens_as_soon_as_it_is_registered(store):
+    engine, opened = make_engine(store)
+    for step in range(10):
+        engine.feed(GOOD, step / 5)
+    assert opened == []
+    store.add("34ABC123")  # görevli panelden ekledi, araç hâlâ kapıda
+    results = [r for step in range(10, 20) for r in engine.feed(GOOD, step / 5)]
+    assert results == [("34ABC123", "acildi")]
+    assert opened == [1]
+
+
+def test_relay_failure_retries_while_car_stays_in_view(store):
+    store.add("34ABC123")
+    engine, _ = make_engine(store, fail=True)
+    results = [r for step in range(100) for r in engine.feed(GOOD, step / 5)]  # 20 sn
+    assert 3 <= len(results) <= 4
+    assert set(results) == {("34ABC123", "role_hatasi")}
+
+
+def test_backup_round_trip_and_rotation(store, tmp_path):
+    folder = tmp_path / "yedek"
+    assert store.backup(folder, date(2026, 1, 1)) is None
+    store.add("34ABC123", "5", "Şule, Ö.", "2027-01-01")
+    for day in range(1, 21):
+        store.backup(folder, date(2026, 1, day))
+    files = sorted(p.name for p in folder.iterdir())
+    assert len(files) == 14 and files[-1] == "sakinler-2026-01-20.csv"
+    saved = store.residents()
+    store.remove("34ABC123")
+    store.import_csv((folder / files[-1]).read_text(encoding="utf-8-sig"))
+    assert store.residents() == saved

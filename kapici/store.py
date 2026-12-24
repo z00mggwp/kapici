@@ -111,6 +111,26 @@ class Store:
                      row.get("son_gun") or "")
         return len(rows)
 
+    def export_csv(self) -> str:
+        """Sakin listesi; `import_csv` ile geri yüklenebilir."""
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(["plaka", "daire", "ad", "son_gun"])
+        for r in self.residents().values():
+            writer.writerow([r.plate, r.flat, r.name, r.last_day])
+        return out.getvalue()
+
+    def backup(self, folder: Path, today: date, keep: int = 14) -> Path | None:
+        """Günlük sakin listesi yedeği. Liste boşsa eski yedeklere dokunmaz."""
+        if not self.residents():
+            return None
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"sakinler-{today.isoformat()}.csv"
+        path.write_text(self.export_csv(), encoding="utf-8-sig", newline="")
+        for old in sorted(folder.glob("sakinler-*.csv"))[:-keep]:
+            old.unlink()
+        return path
+
     def log(self, plate: str, camera: str, direction: str, decision: str,
             flat: str = "", photo: str = "", at: float | None = None,
             name: str = "") -> None:

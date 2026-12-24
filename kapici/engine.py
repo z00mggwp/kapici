@@ -40,7 +40,7 @@ class Engine:
         self.open_for_all = open_for_all
         self.rules = rules
         self._seen: defaultdict[str, deque[float]] = defaultdict(deque)
-        self._quiet_until: dict[str, float] = {}
+        self._quiet: dict[str, tuple[float, str]] = {}  # plaka -> (bitiş, son karar)
 
     def feed(self, reads: list[Read], now: float, photo: Callable[[], str] | None = None,
              today: date | None = None) -> list[tuple[str, str]]:
@@ -52,8 +52,8 @@ class Engine:
             if read.confidence >= self.rules.min_confidence and 5 <= len(text) <= 10:
                 plates.add(match(text, residents) or text)
 
-        for plate in [p for p, until in self._quiet_until.items() if now >= until]:
-            del self._quiet_until[plate]
+        for plate in [p for p, (until, _) in self._quiet.items() if now >= until]:
+            del self._quiet[plate]
         for plate, times in list(self._seen.items()):
             while times and now - times[0] > self.rules.window:
                 times.popleft()
@@ -62,10 +62,17 @@ class Engine:
 
         decisions = []
         for plate in sorted(plates):
-            if plate in self._quiet_until:
-                # Görüntüde durdukça sessizlik uzar; park etmiş araç kapıyı açtırıp durmaz.
-                self._quiet_until[plate] = now + self.rules.cooldown
-                continue
+            if plate in self._quiet:
+                until, last = self._quiet[plate]
+                rejected = last in ("kayitsiz", "suresi_dolmus")
+                if rejected and self._allowed(residents.get(plate), today):
+                    del self._quiet[plate]  # beklerken kaydedildi: hemen değerlendir
+                else:
+                    # Görüntüde durdukça sessizlik uzar; park etmiş araç kapıyı açtırıp
+                    # durmaz. Röle hatasında uzamaz, yoksa hiç yeniden denenmez.
+                    if last != "role_hatasi":
+                        self._quiet[plate] = (now + self.rules.cooldown, last)
+                    continue
             times = self._seen[plate]
             times.append(now)
             if len(times) < self.rules.min_reads:
@@ -74,11 +81,14 @@ class Engine:
             decisions.append((plate, self._decide(plate, residents, now, photo, today)))
         return decisions
 
+    def _allowed(self, resident, today) -> bool:
+        return resident is not None and not resident.expired(today or date.today())
+
     def _decide(self, plate, residents, now, photo, today) -> str:
         resident = residents.get(plate)
         expired = resident is not None and resident.expired(today or date.today())
         quiet = self.rules.cooldown
-        if self.open_for_all or (resident is not None and not expired):
+        if self.open_for_all or self._allowed(resident, today):
             try:
                 self.open_gate()
                 decision = "acildi"
@@ -87,7 +97,7 @@ class Engine:
                 decision, quiet = "role_hatasi", 5.0  # kısa süre sonra yeniden dene
         else:
             decision = "suresi_dolmus" if expired else "kayitsiz"
-        self._quiet_until[plate] = now + quiet
+        self._quiet[plate] = (now + quiet, decision)
         path = ""
         if photo:
             try:

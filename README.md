@@ -12,7 +12,9 @@ from an IP/USB camera, opens a barrier through a relay, and logs entries and exi
 ## Neler yapar
 
 - Kayıtlı plakaya kapıyı açar; kayıtsız ve süresi dolmuş olanı kaydeder, açmaz.
-- Misafir için son gün verebilirsiniz.
+- Misafir için son gün verebilirsiniz; kapıda bekleyen araca canlı ekrandan tek tıkla
+  **bugünlük izin** verin, kapı açılır.
+- Sakin listesi her gün `yedek/` klasörüne yedeklenir (`kapici ice-aktar` ile geri yüklenir).
 - Giriş-çıkış geçmişi ve "şu an içeride kim var" listesi.
 - **Canlı izleme:** kamera görüntüsü, görünen plakanın kime ait olduğu ve daire numarası.
 - Yalnızca şifreyle giriş yapılan yönetici paneli (telefondan da açılır): sakin ekle,
@@ -58,6 +60,12 @@ Kamera ──ağ──> Bilgisayar (Kapıcı) ──ağ/USB──> Röle ──2
 
 Python 3.11 veya üstü gerekir.
 
+**Windows:** repoyu indirip (Code > Download ZIP) klasörde `kur.bat` dosyasına çift tıklayın,
+`kapici.toml` içine kamera adresini yazın, sonra `baslat.bat`. Aşağıdaki komutları
+`.venv\Scripts\kapici` ile çalıştırabilirsiniz.
+
+**Linux / macOS:**
+
 ```bash
 git clone https://github.com/z00mggwp/kapici.git
 cd kapici
@@ -75,8 +83,12 @@ kapici ekle "34 ABC 123" --daire 5 --ad "Ayşe"
 kapici ekle "06 KLM 45" --daire 2 --son-gun 2027-01-15    # misafir
 kapici ice-aktar ornek/sakinler.csv     # toplu yükleme
 kapici kapi-test giris                  # röle bağlantısını dene
+kapici kontrol                          # kamera, okuma ve röle tamam mı? (kapıyı açmaz)
 kapici calistir                         # izlemeye başla
 ```
+
+`kontrol`, her kameranın gördüğü kareyi `kontrol-<ad>.jpg` olarak kaydeder ve okunan plakanın
+piksel genişliğini söyler; kamerayı yerleştirirken işe yarar.
 
 Panel: <http://127.0.0.1:8450>. İlk açılışta (Kapıcı'nın çalıştığı bilgisayardan) yönetici
 şifresini belirlersiniz; sonrasında giriş yalnızca o şifreyle yapılır. Şifreyi unutursanız

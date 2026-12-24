@@ -39,6 +39,7 @@ def _digest_header(challenge: str, url: str, password: str) -> str:
 
 
 def _get(url: str, password: str = "") -> None:
+    """İsteği gönderir; başarısızsa GateError."""
     request = urllib.request.Request(url)
     try:
         try:
@@ -83,6 +84,28 @@ class Gate:
             self._serial()
         else:
             self._gpio()
+
+    def check(self) -> tuple[bool, str]:
+        """Kapıyı AÇMADAN röleyi yoklar: (sorun yok mu, açıklama)."""
+        try:
+            if self.kind == "deneme":
+                return True, "deneme modu: gerçek röle yok, kapı açılmaz"
+            if self.kind == "shelly":
+                _get(f"{self.address}/rpc/Switch.GetStatus?id={self.channel}", self.password)
+                if not self.password:
+                    return True, "Shelly yanıt veriyor (UYARI: parola yok, ağdaki herkes açabilir)"
+                return True, "Shelly yanıt veriyor"
+            if self.kind == "shelly1":
+                _get(f"{self.address}/relay/{self.channel}")
+                return True, "Shelly yanıt veriyor"
+            if self.kind == "seri":
+                import serial
+
+                serial.Serial(self.address, 9600, timeout=1).close()
+                return True, "USB röle portu açılıyor"
+        except (GateError, OSError, ImportError) as error:
+            return False, str(error)
+        return True, "kapıyı açmadan yoklanamıyor; 'kapi-test' ile deneyin"
 
     def _serial(self) -> None:
         """LCUS tipi USB röle: A0 <kanal> <0/1> <toplam>."""

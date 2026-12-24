@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 from . import __version__, config
@@ -54,7 +55,16 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
         recognizer = Recognizer()
     stop = stop or threading.Event()
     store = Store(settings.database)
-    store.purge(settings.keep_days)
+
+    def housekeeping() -> None:
+        store.purge(settings.keep_days)
+        if settings.backup_dir:
+            try:
+                store.backup(settings.backup_dir, date.today())
+            except OSError as error:
+                log.error("Yedek alınamadı: %s", error)
+
+    housekeeping()
     model_lock = threading.Lock()
 
     gates = {camera.name: (Gate(camera.gate), camera.direction) for camera in settings.cameras}
@@ -87,10 +97,11 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
         while any(thread.is_alive() for thread in threads) and not stop.is_set():
             stop.wait(0.5)
             if time.monotonic() - last_purge > 3600:
-                store.purge(settings.keep_days)
+                housekeeping()
                 last_purge = time.monotonic()
     finally:
         stop.set()
+        housekeeping()  # o gün eklenenler de yedeğe girsin
         for thread in threads:
             thread.join(timeout=5)
         server.shutdown()
@@ -119,6 +130,7 @@ def _parser() -> argparse.ArgumentParser:
     history.add_argument("-n", type=int, default=30)
     read = sub.add_parser("oku", help="fotoğraftaki plakayı oku (deneme)")
     read.add_argument("foto")
+    sub.add_parser("kontrol", help="kurulumu denetle (kapıyı açmaz)")
     sub.add_parser("sifre", help="panel yönetici şifresini belirle ya da değiştir")
     test = sub.add_parser("kapi-test", help="kamera tanımındaki kapıya sinyal gönder")
     test.add_argument("kamera")
@@ -151,6 +163,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "calistir":
             run(settings)
             return 0
+        if args.command == "kontrol":
+            from .check import check
+            from .recognizer import Recognizer
+
+            folder = Path(args.ayar).resolve().parent
+            return 0 if check(settings, Recognizer(), folder) else 1
         if args.command == "kapi-test":
             chosen = [c for c in settings.cameras if c.name == args.kamera]
             if not chosen:

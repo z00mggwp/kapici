@@ -7,6 +7,7 @@ en_dusuk_guven = 0.6
 bekleme = 30           # araç gözden çıktıktan sonra tekrar açmadan önce (sn)
 kare_hizi = 5
 kayit_gunu = 30        # kayıtlar kaç gün sonra silinsin (0: silinmez)
+yedek_klasoru = "yedek" # sakin listesinin günlük yedeği ("" : yedek alma)
 foto_klasoru = ""      # "fotograflar" yazarsanız her geçişin fotoğrafı saklanır
 
 [panel]

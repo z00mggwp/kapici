@@ -7,6 +7,7 @@ import pytest
 from scene import scene
 
 from kapici import config
+from kapici.check import check
 from kapici.cli import run
 from kapici.store import Store
 
@@ -51,3 +52,23 @@ def test_video_opens_gate_for_resident_only(recognizer, tmp_path):
     assert len(store.events()) == 2
     assert cv2.imread(events["34ABC123"].photo) is not None
     store.close()
+
+
+def test_setup_check_reports_camera_plate_and_relay(recognizer, tmp_path):
+    video = tmp_path / "giris.avi"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (960, 640))
+    writer.write(scene("34 ABC 123"))
+    writer.release()
+    path = tmp_path / "k.toml"
+    path.write_text(
+        f"[kapi.k]\ntur=\"deneme\"\n[[kamera]]\nad=\"giris\"\nkaynak='{video}'\nkapi=\"k\"\n"
+    )
+    said = []
+    assert check(config.load(path), recognizer, tmp_path, said.append)
+    assert any("34 ABC 123" in line for line in said)
+    assert (tmp_path / "kontrol-giris.jpg").is_file()
+    video.unlink()
+    path.write_text(path.read_text().replace(str(video), str(tmp_path / "yok.avi")))
+    said.clear()
+    assert not check(config.load(path), recognizer, tmp_path, said.append, wait=1)
+    assert said[0].startswith("HATA")

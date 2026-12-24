@@ -16,7 +16,7 @@ from .assets import CSS, JS
 from .auth import SESSION_SECONDS, Auth, hash_password
 from .gate import Gate, GateError
 from .live import Live
-from .plates import display, is_turkish
+from .plates import display, is_turkish, normalize
 from .store import Event, Store
 
 log = logging.getLogger("kapici")
@@ -219,7 +219,8 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 )
             self._page(
                 '<p class="card msg bad" id="stale" hidden>Kapıcı\'ya ulaşılamıyor.</p>'
-                f'<div class="cameras">{"".join(blocks)}</div>'
+                f'<div class="cameras" data-token="{auth.csrf(self._session())}">'
+                f'{"".join(blocks)}</div>'
                 '<h2>İçerideki araçlar (<span id="count">0</span>)</h2>'
                 '<div class="card scroll" id="inside"></div>'
                 '<h2>Son hareketler</h2><div class="card scroll" id="events"></div>',
@@ -371,6 +372,20 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 except ValueError as error:
                     return self._residents(str(error), 400)
                 self._residents(f"{display(plate)} kaydedildi.")
+            elif path == "/misafir":
+                plate = normalize(form.get("plaka", ""))
+                known = store.residents().get(plate)
+                if known and not known.expired(date.today()):
+                    return self._send(204, b"", "text/plain")
+                try:
+                    # Süresi dolmuş kayıtta daire ve ad korunur.
+                    store.add(plate,
+                              form.get("daire", "") or (known.flat if known else ""),
+                              known.name if known and known.name else "Misafir",
+                              date.today().isoformat())
+                except ValueError as error:
+                    return self._send(400, str(error).encode(), "text/plain; charset=utf-8")
+                self._send(204, b"", "text/plain")
             elif path == "/sil":
                 removed = store.remove(form.get("plaka", ""))
                 self._residents("Silindi." if removed else "Bulunamadı.")

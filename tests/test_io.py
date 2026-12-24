@@ -6,6 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -240,3 +241,35 @@ def test_cli(tmp_path, capsys):
     assert main([*base, "sil", "99XX999"]) == 1
     assert main([*base, "ekle", "1"]) == 2
     assert json.dumps(main([*base, "ice-aktar", "ornek/sakinler.csv"])) == "0"
+
+
+def test_guest_button_allows_today_only(store):
+    store.add("06KLM45", "2", "Eski Misafir", "2020-01-01")
+    store.add("34ABC123", "1", "Sakin")
+    with serving(make_server(store, gates(), "127.0.0.1", 0, "gizli-sifre")) as url:
+        assert fetch(url + "/misafir", {"plaka": "35TR4096"})[0] == 303
+        session = login(url, "gizli-sifre")
+        token = token_of(url, session)
+
+        def allow(plate, flat="", token=token):
+            data = {"token": token, "plaka": plate, "daire": flat}
+            return fetch(url + "/misafir", data, session)[0]
+
+        assert allow("35TR4096", token="x") == 403
+        assert allow("35TR4096", "9") == 204
+        assert allow("06KLM45") == 204
+        assert allow("34ABC123", "9") == 204
+        assert allow("1") == 400
+    today = date.today().isoformat()
+    found = store.residents()
+    assert (found["35TR4096"].flat, found["35TR4096"].last_day) == ("9", today)
+    assert (found["06KLM45"].flat, found["06KLM45"].name) == ("2", "Eski Misafir")
+    # Sürekli sakin misafire çevrilmez.
+    assert (found["34ABC123"].flat, found["34ABC123"].last_day) == ("1", "")
+
+
+def test_gate_check_never_opens():
+    with fake_shelly("gizli") as (url, calls):
+        assert Gate({"tur": "shelly", "adres": url, "sifre": "gizli"}).check()[0]
+    assert calls == ["/rpc/Switch.GetStatus?id=0"]
+    assert not Gate({"tur": "shelly", "adres": "http://127.0.0.1:1"}).check()[0]

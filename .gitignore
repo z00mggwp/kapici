@@ -6,5 +6,7 @@ dist/
 *.db
 *.db-*
 /kapici.toml
+/yedek/
+/kontrol-*.jpg
 fotograflar/
 /*.jpg

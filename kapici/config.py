@@ -25,6 +25,7 @@ class Config:
     fps: float = 5.0
     keep_days: int = 30
     photo_dir: Path | None = None
+    backup_dir: Path | None = None
     web_host: str = "127.0.0.1"
     web_port: int = 8450
     web_password: str = ""
@@ -44,7 +45,8 @@ def load(path: str | Path) -> Config:
     general, web = data.get("genel", {}), data.get("panel", {})
     gates = data.get("kapi", {})
     _only(general, {"veritabani", "en_az_okuma", "pencere", "en_dusuk_guven", "bekleme",
-                    "kare_hizi", "kayit_gunu", "foto_klasoru"}, "[genel]")
+                    "kare_hizi", "kayit_gunu", "foto_klasoru",
+                    "yedek_klasoru"}, "[genel]")
     _only(web, {"adres", "port", "sifre"}, "[panel]")
     base = path.resolve().parent
     defaults = Rules()
@@ -71,6 +73,7 @@ def load(path: str | Path) -> Config:
     if len(names) != len(set(names)):
         raise ValueError("Her [[kamera]] için farklı bir 'ad' verin.")
     photos = general.get("foto_klasoru", "")
+    backups = general.get("yedek_klasoru", "yedek")
     return Config(
         database=base / general.get("veritabani", "kapici.db"),
         cameras=cameras,
@@ -83,6 +86,7 @@ def load(path: str | Path) -> Config:
         fps=float(general.get("kare_hizi", 5)),
         keep_days=int(general.get("kayit_gunu", 30)),
         photo_dir=base / photos if photos else None,
+        backup_dir=base / backups if backups else None,
         web_host=web.get("adres", "127.0.0.1"),
         web_port=int(web.get("port", 8450)),
         web_password=str(web.get("sifre", "")),
