@@ -23,7 +23,10 @@ jobs:
         shell: cmd
         run: |
           call kur.bat
-          call kontrol.bat || echo "beklenen: ornek kamera adresi yok"
+          rem Ornek kamera adresi yok: kontrol bunu HATA olarak soylemeli, cokmemeli.
+          call kontrol.bat > kontrol.txt 2>&1 || ver >nul
+          type kontrol.txt
+          findstr /C:"HATA  giris" kontrol.txt
           .venv\Scripts\kapici --version
           call otomatik-baslat.bat
           type "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\kapici-baslat.bat"

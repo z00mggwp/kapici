@@ -4,6 +4,7 @@
 
 - README'de "yalnızca kamera ve bilgisayar" başlangıç yolu, `kontrol.bat`.
 - `kur.bat` USB röle desteğini de kuruyor.
+- Düzeltme: Windows'ta çıktı yönlendirildiğinde Türkçe harf yüzünden komutlar çöküyordu.
 
 ## 0.5.0
 

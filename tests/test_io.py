@@ -1,6 +1,9 @@
 import hashlib
 import json
+import os
 import re
+import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.parse
@@ -357,3 +360,13 @@ def test_notifier_limits_kinds_and_repeats(caplog):
     for bad in ({"url": "ftp://x"}, {"kinds": ("hepsi",)}):
         with pytest.raises(ValueError):
             Notifier(**bad)
+
+
+def test_turkish_output_survives_a_western_pipe(tmp_path):
+    path = tmp_path / "k.toml"
+    path.write_text('[kapi.k]\ntur="deneme"\n')
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONPATH": os.getcwd()}
+    base = [sys.executable, "-m", "kapici", "-c", str(path)]
+    subprocess.run([*base, "ekle", "34ABC123", "--ad", "Işıl Şahin"], env=env, check=True)
+    listed = subprocess.run([*base, "liste"], env=env, check=True, capture_output=True)
+    assert "Işıl Şahin" in listed.stdout.decode("utf-8")
