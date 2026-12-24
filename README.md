@@ -58,7 +58,7 @@ Kamera ──ağ──> Bilgisayar (Kapıcı) ──ağ/USB──> Röle ──2
 
 ## Kurulum
 
-Python 3.11 veya üstü gerekir.
+64 bit Python 3.11, 3.12 ya da 3.13 gerekir.
 
 **Windows:** repoyu indirip (Code > Download ZIP) klasörde `kur.bat` dosyasına çift tıklayın,
 `kapici.toml` içine kamera adresini yazın, sonra `baslat.bat`. Aşağıdaki komutları
