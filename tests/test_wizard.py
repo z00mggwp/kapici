@@ -63,3 +63,11 @@ def test_windows_line_endings_and_bom_survive(tmp_path):
     raw = path.read_bytes()
     assert b"\n" not in raw.replace(b"\r\n", b"")
     assert tomllib.loads(raw.decode())["kamera"][0]["kaynak"] == 'rtsp://a/"b'
+
+
+def test_unreachable_camera_never_prints_its_password(capfd):
+    from kapici.check import grab
+
+    assert grab("rtsp://admin:cok%40gizli-parola@127.0.0.1:1/yol", 1) is None
+    output = capfd.readouterr()
+    assert "gizli-parola" not in output.out + output.err

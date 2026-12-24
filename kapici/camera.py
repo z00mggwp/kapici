@@ -23,6 +23,16 @@ def _prepare(source) -> None:
                               "rtsp_transport;tcp|timeout;10000000")
 
 
+def _open(source):
+    """IP kamerayı yalnızca FFmpeg ile açar. OpenCV yoksa başka yöntemleri de dener ve
+    başaramayınca adresi parolasıyla birlikte ekrana yazar."""
+    import cv2
+
+    if isinstance(source, str) and "://" in source:
+        return cv2.VideoCapture(source, cv2.CAP_FFMPEG)
+    return cv2.VideoCapture(source)
+
+
 def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, object]]:
     """(zaman, BGR kare) üretir. Canlı kaynakta hep en yeni kareyi verir."""
     import cv2
@@ -59,7 +69,7 @@ def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, o
 
     def grab() -> None:
         # RTSP kareleri biriktirir; ayrı iş parçacığı tamponu sürekli boşaltır.
-        capture = cv2.VideoCapture(source)
+        capture = _open(source)
         while not stop.is_set():
             ok, frame = capture.read()
             if ok:
@@ -69,7 +79,7 @@ def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, o
             log.warning("Kamera görüntüsü kesildi, yeniden bağlanılıyor")
             capture.release()
             stop.wait(3)
-            capture = cv2.VideoCapture(source)
+            capture = _open(source)
         capture.release()
 
     threading.Thread(target=grab, daemon=True).start()
