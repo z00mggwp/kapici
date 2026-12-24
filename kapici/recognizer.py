@@ -26,5 +26,6 @@ class Recognizer:
                 # Listede metinden sonraki doldurma karakterlerinin olasılığı da var.
                 used = confidence[: len(ocr.text)]
                 confidence = statistics.fmean(used) if used else 0.0
-            reads.append(Read(ocr.text, float(confidence)))
+            box = result.detection.bounding_box
+            reads.append(Read(ocr.text, float(confidence), (box.x1, box.y1, box.x2, box.y2)))
         return reads

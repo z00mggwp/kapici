@@ -7,12 +7,16 @@ gönderilmez, aylık ücret yoktur.
 *Self-hosted license plate gate opener for apartment buildings (Turkish UI). Reads plates
 from an IP/USB camera, opens a barrier through a relay, and logs entries and exits.*
 
+![Kapıcı canlı izleme ekranı (uydurma plaka ve adlarla)](docs/panel.png)
+
 ## Neler yapar
 
 - Kayıtlı plakaya kapıyı açar; kayıtsız ve süresi dolmuş olanı kaydeder, açmaz.
 - Misafir için son gün verebilirsiniz.
 - Giriş-çıkış geçmişi ve "şu an içeride kim var" listesi.
-- Telefondan ya da bilgisayardan web paneli: sakin ekle/sil, geçmişi indir, kapıyı elle aç.
+- **Canlı izleme:** kamera görüntüsü, görünen plakanın kime ait olduğu ve daire numarası.
+- Yalnızca şifreyle giriş yapılan yönetici paneli (telefondan da açılır): sakin ekle,
+  düzenle, ara; kayıtsız aracı tek tıkla kaydet; geçmişte ara ve indir; kapıyı elle aç.
 - Tek karelik yanlış okumayla açmaz: aynı plakayı birkaç karede görmesi gerekir.
 - İsteğe bağlı geçiş fotoğrafı; eski kayıtlar kendiliğinden silinir.
 
@@ -74,9 +78,11 @@ kapici kapi-test giris                  # röle bağlantısını dene
 kapici calistir                         # izlemeye başla
 ```
 
-Panel: <http://127.0.0.1:8450>. Telefondan erişmek için `kapici.toml` içinde
-`adres = "0.0.0.0"` yazıp bir `sifre` belirleyin (parolasız ağa açılmaz). Panel HTTP
-kullanır: yalnızca güvendiğiniz yerel ağda açın, internete port yönlendirmeyin.
+Panel: <http://127.0.0.1:8450>. İlk açılışta (Kapıcı'nın çalıştığı bilgisayardan) yönetici
+şifresini belirlersiniz; sonrasında giriş yalnızca o şifreyle yapılır. Şifreyi unutursanız
+`kapici sifre` ile yenisini verin. Telefondan erişmek için `kapici.toml` içinde
+`adres = "0.0.0.0"` yazın. Panel HTTP kullanır: yalnızca güvendiğiniz yerel ağda açın,
+internete port yönlendirmeyin.
 
 Önce `tur = "deneme"` ile bir süre çalıştırın: kapıya dokunmadan neyi okuduğunu panelden
 görürsünüz. Bilgisayar açılınca kendiliğinden başlaması için Linux'ta

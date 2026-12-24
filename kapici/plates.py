@@ -23,6 +23,12 @@ def is_turkish(plate: str) -> bool:
     return bool(match) and len(match[3]) in _DIGITS[len(match[2])]
 
 
+def display(plate: str) -> str:
+    """'34ABC123' -> '34 ABC 123'; Türk plakası değilse olduğu gibi."""
+    found = _TR.fullmatch(plate)
+    return f"{found[1]} {found[2]} {found[3]}" if found and is_turkish(plate) else plate
+
+
 def match(read: str, registered: Iterable[str]) -> str | None:
     """Okunan plakaya karşılık gelen kayıtlı plaka; yoksa None.
 

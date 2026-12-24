@@ -1,6 +1,7 @@
 """Komut satırı."""
 
 import argparse
+import getpass
 import logging
 import os
 import sys
@@ -9,9 +10,11 @@ import time
 from pathlib import Path
 
 from . import __version__, config
+from .auth import hash_password
 from .camera import frames
 from .engine import Engine
 from .gate import Gate, GateError
+from .live import Live
 from .plates import is_turkish
 from .store import Store
 from .web import DECISIONS, make_server
@@ -56,7 +59,9 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
 
     gates = {camera.name: (Gate(camera.gate), camera.direction) for camera in settings.cameras}
     password = os.environ.get("KAPICI_SIFRE") or settings.web_password
-    server = make_server(store, gates, settings.web_host, settings.web_port, password)
+    live = Live(store, {c.name: c.direction for c in settings.cameras},
+                settings.rules.min_confidence)
+    server = make_server(store, gates, settings.web_host, settings.web_port, password, live)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     log.info("Panel: http://%s:%s", settings.web_host, server.server_address[1])
 
@@ -68,6 +73,7 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
                 view = _crop(frame, camera.crop)
                 with model_lock:
                     reads = recognizer(view)
+                live.update(camera.name, view, reads)
                 photo = _photo_saver(settings.photo_dir, view) if settings.photo_dir else None
                 engine.feed(reads, now, photo)
             except Exception:  # tek bir bozuk kare sistemi durdurmasın
@@ -113,6 +119,7 @@ def _parser() -> argparse.ArgumentParser:
     history.add_argument("-n", type=int, default=30)
     read = sub.add_parser("oku", help="fotoğraftaki plakayı oku (deneme)")
     read.add_argument("foto")
+    sub.add_parser("sifre", help="panel yönetici şifresini belirle ya da değiştir")
     test = sub.add_parser("kapi-test", help="kamera tanımındaki kapıya sinyal gönder")
     test.add_argument("kamera")
     return parser
@@ -153,7 +160,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         store = Store(settings.database)
-        if args.command == "ekle":
+        if args.command == "sifre":
+            first = getpass.getpass("Yeni şifre: ")
+            if first != getpass.getpass("Tekrar: "):
+                raise ValueError("Şifreler aynı değil.")
+            store.set_setting("sifre", hash_password(first))
+            print("Şifre kaydedildi.")
+        elif args.command == "ekle":
             print(store.add(args.plaka, args.daire, args.ad, args.son_gun), "kaydedildi.")
         elif args.command == "sil":
             if not store.remove(args.plaka):

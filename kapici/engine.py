@@ -17,6 +17,7 @@ log = logging.getLogger("kapici")
 class Read:
     text: str
     confidence: float
+    box: tuple[int, int, int, int] | None = None  # sol, üst, sağ, alt
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,7 @@ class Engine:
             except OSError as error:
                 log.error("Fotoğraf kaydedilemedi: %s", error)
         self.store.log(plate, self.camera, self.direction, decision,
-                       resident.flat if resident else "", path)
+                       resident.flat if resident else "", path,
+                       name=resident.name if resident else "")
         log.info("%s %s: %s -> %s", self.camera, self.direction, plate, decision)
         return decision

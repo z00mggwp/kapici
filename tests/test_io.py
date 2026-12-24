@@ -1,4 +1,3 @@
-import base64
 import hashlib
 import json
 import re
@@ -13,7 +12,9 @@ import pytest
 
 from kapici import config
 from kapici.cli import main
+from kapici.engine import Read
 from kapici.gate import Gate, GateError
+from kapici.live import Live
 from kapici.store import Store
 from kapici.web import make_server
 
@@ -88,13 +89,33 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def fetch(url, data=None, headers=None):
+    """(durum, gövde, başlıklar); yönlendirme takip edilmez."""
     body = urllib.parse.urlencode(data).encode() if data is not None else None
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, body, headers or {})) as reply:
-            return reply.status, reply.read().decode()
+        with OPENER.open(urllib.request.Request(url, body, headers or {})) as reply:
+            return reply.status, reply.read(), reply.headers
     except urllib.error.HTTPError as error:
-        return error.code, error.read().decode()
+        return error.code, error.read(), error.headers
+
+
+def text(reply):
+    return reply[1].decode()
+
+
+def login(url, password):
+    status, _, headers = fetch(url + "/giris", {"sifre": password})
+    assert status == 303
+    cookie = headers["Set-Cookie"]
+    assert "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    return {"Cookie": cookie.split(";")[0]}
+
+
+def token_of(url, session):
+    return re.search(r'name="token" value="([^"]+)"', text(fetch(url + "/", headers=session)))[1]
 
 
 @pytest.fixture
@@ -104,32 +125,95 @@ def store(tmp_path):
     result.close()
 
 
-def test_panel_add_delete_open_and_csv(store):
-    gates = {"giris": (Gate({"tur": "deneme"}), "giris")}
-    with serving(make_server(store, gates, "127.0.0.1", 0)) as url:
-        _, page = fetch(url + "/sakinler")
-        token = re.search(r'name="token" value="([^"]+)"', page)[1]
-        assert fetch(url + "/ekle", {"plaka": "34ABC123"})[0] == 403
-        status, page = fetch(url + "/ekle", {"token": token, "plaka": "34 abc 123",
-                                             "ad": "<script>"})
-        assert status == 200 and "34ABC123" in page and "<script>" not in page
-        assert fetch(url + "/ekle", {"token": token, "plaka": "1"})[0] == 400
-        assert "açma sinyali" in fetch(url + "/ac", {"token": token, "kapi": "giris"})[1]
-        store.log("=1+1", "g", "giris", "acildi")
-        csv_text = fetch(url + "/kayitlar.csv")[1]
-        assert "'=1+1" in csv_text and "elle" in csv_text
-        fetch(url + "/sil", {"token": token, "plaka": "34ABC123"})
+def gates():
+    return {"giris": (Gate({"tur": "deneme"}), "giris")}
+
+
+def test_nothing_is_visible_without_login(store):
+    with serving(make_server(store, gates(), "127.0.0.1", 0, "gizli-sifre")) as url:
+        for path in ("/", "/sakinler", "/gecmis", "/kayitlar.csv"):
+            status, _, headers = fetch(url + path)
+            assert (status, headers["Location"]) == (303, "/giris")
+        assert fetch(url + "/durum.json")[0] == 401
+        assert fetch(url + "/kare?k=0")[0] == 401
+        assert fetch(url + "/ekle", {"plaka": "34ABC123"})[0] == 303
         assert store.residents() == {}
-        assert fetch(url + "/", headers={"Host": "kotu.example"})[0] == 403
+        assert 'name="sifre"' in text(fetch(url + "/giris"))
+        assert fetch(url + "/kurulum", {"sifre": "yeni-sifre", "tekrar": "yeni-sifre"})[0] == 403
 
 
-def test_panel_password(store):
-    with pytest.raises(ValueError):
-        make_server(store, {}, "0.0.0.0", 0)
-    with serving(make_server(store, {}, "127.0.0.1", 0, "çok gizli")) as url:
-        assert fetch(url + "/")[0] == 401
-        good = base64.b64encode("x:çok gizli".encode()).decode()
-        assert fetch(url + "/", headers={"Authorization": f"Basic {good}"})[0] == 200
+def test_first_password_setup(store):
+    with serving(make_server(store, gates(), "127.0.0.1", 0)) as url:
+        assert "belirleyin" in text(fetch(url + "/giris"))
+        remote = {"Host": "kotu.example"}
+        assert fetch(url + "/giris", headers=remote)[0] == 403
+        data = {"sifre": "abc123", "tekrar": "abc123"}
+        assert fetch(url + "/kurulum", data, remote)[0] == 403
+        assert fetch(url + "/kurulum", {"sifre": "abc", "tekrar": "abc"})[0] == 400
+        assert fetch(url + "/kurulum", data)[0] == 303
+        assert store.setting("sifre").startswith("scrypt$") and "abc123" not in store.setting(
+            "sifre")
+        login(url, "abc123")
+
+
+def test_wrong_password_locks_out(store):
+    with serving(make_server(store, gates(), "127.0.0.1", 0, "gizli-sifre")) as url:
+        codes = [fetch(url + "/giris", {"sifre": "yanlis"})[0] for _ in range(6)]
+        assert codes[:4] == [401] * 4 and codes[-1] == 429
+        assert fetch(url + "/giris", {"sifre": "gizli-sifre"})[0] == 429
+
+
+def test_panel_add_open_history_logout(store):
+    with serving(make_server(store, gates(), "127.0.0.1", 0, "gizli-sifre")) as url:
+        session = login(url, "gizli-sifre")
+        token = token_of(url, session)
+
+        def post(path, data, **headers):
+            return fetch(url + path, data, {**session, **headers})
+
+        assert post("/ekle", {"plaka": "34ABC123"})[0] == 403
+        good = {"token": token, "plaka": "34 abc 123", "daire": "5", "ad": "<script>x"}
+        assert post("/ekle", good, Origin="http://kotu.example")[0] == 403
+        status, body, _ = post("/ekle", good)
+        assert status == 200 and b"34 ABC 123" in body and b"<script>x" not in body
+        assert post("/ekle", {"token": token, "plaka": "1"})[0] == 400
+        assert 'value="5"' in text(fetch(url + "/sakinler?plaka=34ABC123", headers=session))
+        assert "açma sinyali" in text(post("/ac", {"token": token, "kapi": "giris"}))
+
+        store.log("34ABC123", "giris", "giris", "acildi", "5", name="Şule")
+        store.log("=1+1", "g", "giris", "acildi")
+        state = json.loads(text(fetch(url + "/durum.json", headers=session)))
+        assert state["inside"][-1]["name"] == "Şule"
+        history = text(fetch(url + "/gecmis?ara=34+abc", headers=session))
+        assert "Şule" in history and "=1+1" not in history
+        assert "Şule" in text(fetch(url + "/gecmis?ara=%C5%9Eule", headers=session))
+        csv_text = text(fetch(url + "/kayitlar.csv", headers=session))
+        assert "'=1+1" in csv_text and "elle" in csv_text
+
+        post("/sil", {"token": token, "plaka": "34ABC123"})
+        assert store.residents() == {}
+        post("/cikis", {"token": token})
+        assert fetch(url + "/", headers=session)[0] == 303
+
+
+def test_live_view_shows_owner(store):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    store.add("34ABC123", "7", "Ayşe")
+    live = Live(store, {"giris": "giris"})
+    with serving(make_server(store, gates(), "127.0.0.1", 0, "gizli-sifre", live)) as url:
+        session = login(url, "gizli-sifre")
+        assert fetch(url + "/kare?k=0", headers=session)[0] == 404
+        live.update("giris", np.zeros((720, 1280, 3), np.uint8),
+                    [Read("34ABC123", 0.9, (10, 40, 200, 90)), Read("06KLM45", 0.95),
+                     Read("35TR4096", 0.2)])
+        status, image, headers = fetch(url + "/kare?k=0", headers=session)
+        assert status == 200 and headers["Content-Type"] == "image/jpeg"
+        assert image[:2] == b"\xff\xd8"
+        seen = json.loads(text(fetch(url + "/durum.json", headers=session)))["cameras"][0]["seen"]
+        assert [(s["shown"], s["flat"], s["name"], s["label"]) for s in seen] == [
+            ("34 ABC 123", "7", "Ayşe", "Kayıtlı"), ("06 KLM 45", "", "", "Kayıtsız")]
+        assert fetch(url + "/kare?k=9", headers=session)[0] == 404
 
 
 def test_example_config_loads():

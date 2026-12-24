@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .plates import normalize
 
+_COLUMNS = "zaman, plaka, kamera, yon, karar, daire, foto, ad"
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sakinler (
     plaka TEXT PRIMARY KEY,
@@ -26,8 +27,10 @@ CREATE TABLE IF NOT EXISTS kayitlar (
     yon TEXT NOT NULL,
     karar TEXT NOT NULL,
     daire TEXT NOT NULL DEFAULT '',
-    foto TEXT NOT NULL DEFAULT ''
+    foto TEXT NOT NULL DEFAULT '',
+    ad TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS ayarlar (anahtar TEXT PRIMARY KEY, deger TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS kayit_zaman ON kayitlar (zaman);
 """
 
@@ -52,6 +55,7 @@ class Event:
     decision: str
     flat: str
     photo: str
+    name: str = ""
 
 
 class Store:
@@ -108,20 +112,31 @@ class Store:
         return len(rows)
 
     def log(self, plate: str, camera: str, direction: str, decision: str,
-            flat: str = "", photo: str = "", at: float | None = None) -> None:
+            flat: str = "", photo: str = "", at: float | None = None,
+            name: str = "") -> None:
         self._query(
-            "INSERT INTO kayitlar (zaman, plaka, kamera, yon, karar, daire, foto)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (time.time() if at is None else at, plate, camera, direction, decision, flat, photo),
+            "INSERT INTO kayitlar (zaman, plaka, kamera, yon, karar, daire, foto, ad)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (time.time() if at is None else at, plate, camera, direction, decision, flat, photo,
+             name),
         )
 
-    def events(self, limit: int = 100, plate: str = "") -> list[Event]:
-        where, args = "", ()
+    def events(self, limit: int = 100, plate: str = "", search: str = "") -> list[Event]:
+        """`search`: plakada (boşluksuz), dairede ya da adda geçen metin."""
+        where, args = [], []
         if plate:
-            where, args = "WHERE plaka = ?", (normalize(plate),)
+            where.append("plaka = ?")
+            args.append(normalize(plate))
+        if search.strip():
+            clause = ["instr(daire, ?) > 0", "instr(ad, ?) > 0"]
+            args += [search.strip(), search.strip()]
+            if normalize(search):
+                clause.append("instr(plaka, ?) > 0")
+                args.append(normalize(search))
+            where.append(f"({' OR '.join(clause)})")
+        condition = f"WHERE {' AND '.join(where)}" if where else ""
         rows = self._query(
-            "SELECT zaman, plaka, kamera, yon, karar, daire, foto FROM kayitlar "
-            f"{where} ORDER BY zaman DESC, id DESC LIMIT ?",
+            f"SELECT {_COLUMNS} FROM kayitlar {condition} ORDER BY zaman DESC, id DESC LIMIT ?",
             (*args, limit),
         )
         return [Event(*row) for row in rows]
@@ -129,11 +144,18 @@ class Store:
     def inside(self) -> list[Event]:
         """Son açılan geçişi giriş olan araçlar."""
         rows = self._query(
-            "SELECT zaman, plaka, kamera, yon, karar, daire, foto FROM kayitlar "
+            f"SELECT {_COLUMNS} FROM kayitlar "
             "WHERE id IN (SELECT MAX(id) FROM kayitlar WHERE karar = 'acildi' "
             "AND plaka != '' GROUP BY plaka) AND yon = 'giris' ORDER BY zaman DESC"
         )
         return [Event(*row) for row in rows]
+
+    def setting(self, key: str) -> str:
+        rows = self._query("SELECT deger FROM ayarlar WHERE anahtar = ?", (key,))
+        return rows[0][0] if rows else ""
+
+    def set_setting(self, key: str, value: str) -> None:
+        self._query("INSERT OR REPLACE INTO ayarlar VALUES (?, ?)", (key, value))
 
     def purge(self, days: int, now: float | None = None) -> int:
         """`days` günden eski kayıtları ve fotoğraflarını siler (0: hiç silme)."""
