@@ -66,11 +66,15 @@ def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, o
     _prepare(source)
     latest: list = [None]
     lock = threading.Lock()
+    done = threading.Event()
+
+    def finished() -> bool:
+        return stop.is_set() or done.is_set()
 
     def grab() -> None:
         # RTSP kareleri biriktirir; ayrı iş parçacığı tamponu sürekli boşaltır.
         capture = _open(source)
-        while not stop.is_set():
+        while not finished():
             ok, frame = capture.read()
             if ok:
                 with lock:
@@ -78,15 +82,22 @@ def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, o
                 continue
             log.warning("Kamera görüntüsü kesildi, yeniden bağlanılıyor")
             capture.release()
-            stop.wait(3)
+            if done.wait(3) or stop.is_set():
+                break
             capture = _open(source)
         capture.release()
 
-    threading.Thread(target=grab, daemon=True).start()
-    while not stop.is_set():
-        started = time.monotonic()
-        with lock:
-            frame, latest[0] = latest[0], None
-        if frame is not None:
-            yield started, frame
-        stop.wait(max(0.01, 1 / fps - (time.monotonic() - started)))
+    reader = threading.Thread(target=grab, daemon=True)
+    reader.start()
+    try:
+        while not stop.is_set():
+            started = time.monotonic()
+            with lock:
+                frame, latest[0] = latest[0], None
+            if frame is not None:
+                yield started, frame
+            stop.wait(max(0.01, 1 / fps - (time.monotonic() - started)))
+    finally:
+        # Program, okuyucu OpenCV'nin içindeyken kapanırsa "Aborted" ile çöküyor; bekle.
+        done.set()
+        reader.join(timeout=15)

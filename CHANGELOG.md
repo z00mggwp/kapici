@@ -6,6 +6,7 @@
   dosyasını kendisi yazar. `kur.bat` ilk kurulumda bunu açar.
 - Düzeltme: başında BOM olan `kapici.toml` okunamıyordu.
 - Düzeltme: IP kameraya ulaşılamayınca, parolasında işaret olan RTSP adresi ekrana yazılıyordu.
+- Düzeltme: kameraya ulaşılamadığında `kontrol` ve `kamera` komutları kapanırken çökebiliyordu.
 - README'de "yalnızca kamera ve bilgisayar" başlangıç yolu, `kontrol.bat`.
 - `kur.bat` USB röle desteğini de kuruyor.
 - Düzeltme: Windows'ta çıktı yönlendirildiğinde Türkçe harf yüzünden komutlar çöküyordu.
