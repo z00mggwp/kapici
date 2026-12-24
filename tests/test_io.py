@@ -273,3 +273,33 @@ def test_gate_check_never_opens():
         assert Gate({"tur": "shelly", "adres": url, "sifre": "gizli"}).check()[0]
     assert calls == ["/rpc/Switch.GetStatus?id=0"]
     assert not Gate({"tur": "shelly", "adres": "http://127.0.0.1:1"}).check()[0]
+
+
+def test_panel_schedule_import_export_and_password(store):
+    with serving(make_server(store, gates(), "127.0.0.1", 0)) as url:
+        fetch(url + "/kurulum", {"sifre": "ilk-sifre", "tekrar": "ilk-sifre"})
+        session, other = login(url, "ilk-sifre"), login(url, "ilk-sifre")
+        token = token_of(url, session)
+
+        def post(path, data):
+            return fetch(url + path, {"token": token, **data}, session)
+
+        body = urllib.parse.urlencode(
+            [("token", token), ("plaka", "34ABC123"), ("gun", "1"), ("gun", "3"),
+             ("bas", "09:00"), ("son", "18:00")]).encode()
+        with OPENER.open(urllib.request.Request(url + "/ekle", body, session)) as reply:
+            assert "Pzt Çar 09:00-18:00" in reply.read().decode()
+        assert post("/ekle", {"plaka": "34ABC123", "bas": "09:00"})[0] == 400
+
+        rows = "plaka;daire\n" + "".join(f"34 AB {n};{n}\n" for n in range(100, 900))
+        assert "800 araç" in text(post("/ice-aktar", {"csv": rows}))
+        assert post("/ice-aktar", {"csv": "yanlis\n1"})[0] == 400
+        exported = text(fetch(url + "/sakinler.csv", headers=session))
+        assert "34AB100,100" in exported and "09:00-18:00" in exported
+
+        change = {"eski": "yanlis", "yeni": "yeni-sifre", "tekrar": "yeni-sifre"}
+        assert post("/sifre", change)[0] == 400
+        assert post("/sifre", {**change, "eski": "ilk-sifre"})[0] == 200
+        assert fetch(url + "/", headers=session)[0] == 200
+        assert fetch(url + "/", headers=other)[0] == 303
+        login(url, "yeni-sifre")

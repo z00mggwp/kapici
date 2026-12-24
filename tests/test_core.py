@@ -1,4 +1,5 @@
-from datetime import date
+import sqlite3
+from datetime import date, datetime
 
 import pytest
 
@@ -121,8 +122,8 @@ def test_unknown_and_expired_stay_closed(store):
     engine, opened = make_engine(store)
     reads = [Read("34ZZ999", 0.9), Read("06KLM45", 0.9)]
     for now in (0.0, 0.1):
-        engine.feed(reads, now, today=date(2026, 2, 1))
-    result = engine.feed(reads, 0.2, today=date(2026, 2, 1))
+        engine.feed(reads, now, clock=datetime(2026, 2, 1, 12))
+    result = engine.feed(reads, 0.2, clock=datetime(2026, 2, 1, 12))
     assert result == [("06KLM45", "suresi_dolmus"), ("34ZZ999", "kayitsiz")]
     assert opened == []
 
@@ -180,3 +181,63 @@ def test_one_doubtful_letter_discards_the_read(store):
     for step in range(10):
         engine.feed([Read("34ABC123", 0.95, weakest=0.5)], step / 5)
     assert opened == []
+
+
+@pytest.mark.parametrize(
+    ("days", "hours", "when", "allowed"),
+    [
+        ("", "", datetime(2026, 12, 27, 3, 0), True),
+        ("12345", "", datetime(2026, 12, 25, 12, 0), True),  # cuma
+        ("12345", "", datetime(2026, 12, 26, 12, 0), False),  # cumartesi
+        ("", "09:00-18:00", datetime(2026, 12, 25, 9, 0), True),
+        ("", "09:00-18:00", datetime(2026, 12, 25, 18, 0), False),
+        ("5", "22:00-06:00", datetime(2026, 12, 25, 23, 0), True),
+        ("5", "22:00-06:00", datetime(2026, 12, 26, 5, 0), True),  # cuma gecesinin devamı
+        ("5", "22:00-06:00", datetime(2026, 12, 25, 5, 0), False),  # perşembe gecesi
+        ("", "22:00-06:00", datetime(2026, 12, 25, 12, 0), False),
+    ],
+)
+def test_schedule(store, days, hours, when, allowed):
+    store.add("34ABC123", days=days, hours=hours)
+    assert (store.residents()["34ABC123"].refusal(when) == "") is allowed
+
+
+def test_outside_hours_stays_closed_until_window_opens(store):
+    store.add("34ABC123", hours="09:00-18:00")
+    engine, opened = make_engine(store)
+    early = datetime(2026, 12, 25, 8, 59)
+    results = [r for i in range(5) for r in engine.feed(GOOD, i / 5, clock=early)]
+    assert results == [("34ABC123", "saat_disi")] and opened == []
+    nine = datetime(2026, 12, 25, 9, 0)
+    for i in range(5, 10):  # araç hâlâ bekliyor
+        engine.feed(GOOD, i / 5, clock=nine)
+    assert opened == [1]
+
+
+def test_turkish_excel_import_and_bad_values(store):
+    text = "Plaka;Daire;Ad;Son_Gun;Gunler;Saat\n34 ABC 123;5;Şule;15.01.2027;1,2;9:00 - 17:30\n"
+    assert store.import_csv(text) == 1
+    resident = store.residents()["34ABC123"]
+    assert (resident.last_day, resident.days, resident.hours) == ("2027-01-15", "12", "09:00-17:30")
+    assert resident.schedule() == "Pzt Sal 09:00-17:30"
+    for bad in ({"days": "8"}, {"hours": "25:00-26:00"}, {"hours": "09:00"},
+                {"hours": "09:00-09:00"}):
+        with pytest.raises(ValueError):
+            store.add("34ABC123", **bad)
+    with pytest.raises(ValueError, match="plaka"):
+        store.import_csv("ad;daire\nx;1\n")
+
+
+def test_old_database_is_upgraded(tmp_path):
+    path = tmp_path / "eski.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE sakinler (plaka TEXT PRIMARY KEY, daire TEXT NOT NULL DEFAULT '',"
+        " ad TEXT NOT NULL DEFAULT '', son_gun TEXT NOT NULL DEFAULT '');"
+        "INSERT INTO sakinler VALUES ('34ABC123', '5', 'A', '');"
+    )
+    old.close()
+    upgraded = Store(path)
+    assert upgraded.residents()["34ABC123"].flat == "5"
+    upgraded.add("06KLM45", hours="09:00-10:00")
+    upgraded.close()

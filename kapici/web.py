@@ -6,7 +6,7 @@ import json
 import logging
 import threading
 import time
-from datetime import date
+from datetime import date, datetime
 from html import escape
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +17,7 @@ from .auth import SESSION_SECONDS, Auth, hash_password
 from .gate import Gate, GateError
 from .live import Live
 from .plates import display, is_turkish, normalize
-from .store import Event, Store
+from .store import DAY_NAMES, Event, Store
 
 log = logging.getLogger("kapici")
 
@@ -26,6 +26,7 @@ DECISIONS = {
     "acildi": "Açıldı",
     "kayitsiz": "Kayıtsız",
     "suresi_dolmus": "Süresi dolmuş",
+    "saat_disi": "Saat dışı",
     "role_hatasi": "Röle hatası",
     "elle": "Elle açıldı",
 }
@@ -91,10 +92,9 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
             for sighting in live.sightings(name):
                 item = person(sighting.plate, residents)
                 resident = residents.get(sighting.plate)
-                expired = bool(resident) and resident.expired(date.today())
-                item.update(label="Süresi dolmuş" if expired
-                            else "Kayıtlı" if resident else "Kayıtsız",
-                            good=bool(resident) and not expired)
+                refusal = resident.refusal(datetime.now()) if resident else "kayitsiz"
+                item.update(label=DECISIONS[refusal] if refusal else "Kayıtlı",
+                            good=not refusal, refusal=refusal)
                 items.append(item)
             seen.append({"name": name, "online": live.online(name), "seen": items})
         return {
@@ -138,7 +138,7 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 links = "".join(
                     f'<a href="{url}"{" class=on" if url == active else ""}>{text}</a>'
                     for url, text in (("/", "Canlı"), ("/sakinler", "Sakinler"),
-                                      ("/gecmis", "Geçmiş"))
+                                      ("/gecmis", "Geçmiş"), ("/ayarlar", "Ayarlar"))
                 )
                 header = (
                     f"<header><b>Kapıcı</b>{links}"
@@ -240,6 +240,7 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
             wanted = query.get("ara", "").casefold()
             rows = [
                 [_plate(r.plate), escape(r.flat), escape(r.name), escape(r.last_day or "süresiz"),
+                 escape(r.schedule() or "her zaman"),
                  f'<div class="row"><a href="/sakinler?plaka={escape(r.plate)}">Düzenle</a>'
                  f'<form method="post" action="/sil" data-confirm="{escape(r.plate)} silinsin mi?">'
                  f'{self._hidden()}<input type="hidden" name="plaka" value="{escape(r.plate)}">'
@@ -248,22 +249,58 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 if wanted in f"{r.plate} {r.flat} {r.name}".casefold()
             ]
             value = {k: escape(v) for k, v in fill.items()}
+            days = current.days if current else ""
+            boxes = "".join(
+                f'<label><input type="checkbox" name="gun" value="{number}"'
+                f'{" checked" if str(number) in days else ""}> {name}</label>'
+                for number, name in enumerate(DAY_NAMES, start=1)
+            )
+            start, _, end = (current.hours if current else "").partition("-")
             self._page(
                 f"<h2>{'Aracı düzenle' if current else 'Araç ekle'}</h2>"
-                f'<form class="card row" method="post" action="/ekle">{self._hidden()}'
+                f'<form class="card" method="post" action="/ekle">{self._hidden()}<div class="row">'
                 f'<input name="plaka" placeholder="Plaka" required maxlength="14" '
                 f'value="{value["plaka"]}">'
                 f'<input name="daire" placeholder="Daire" maxlength="20" value="{value["daire"]}">'
                 f'<input name="ad" placeholder="Ad soyad" maxlength="60" value="{value["ad"]}">'
                 '<label class="row">Misafirse son gün <input type="date" name="son_gun" '
-                f'value="{value["son_gun"]}"></label><button class="main">Kaydet</button></form>'
+                f'value="{value["son_gun"]}"></label></div>'
+                f"<details{' open' if current and current.schedule() else ''}>"
+                "<summary>Yalnızca belirli gün ve saatlerde girsin</summary>"
+                f'<div class="row">{boxes}</div><div class="row">Saat '
+                f'<input type="time" name="bas" value="{escape(start)}"> – '
+                f'<input type="time" name="son" value="{escape(end)}">'
+                '<span class="dim">Boş bırakılan sınır uygulanmaz.</span></div></details>'
+                '<button class="main">Kaydet</button></form>'
                 f"<h2>Kayıtlı araçlar ({len(residents)})</h2>"
                 '<form class="row" method="get"><input name="ara" placeholder="Plaka, daire, ad" '
                 f'value="{escape(query.get("ara", ""))}"><button>Ara</button></form>'
                 '<div class="card">'
-                + _table(["Plaka", "Daire", "Ad", "Son gün", ""], rows) + "</div>",
+                + _table(["Plaka", "Daire", "Ad", "Son gün", "Gün / saat", ""], rows) + "</div>"
+                "<h2>Toplu yükleme</h2>"
+                f'<form class="card" method="post" action="/ice-aktar">{self._hidden()}'
+                '<p class="dim">Excel\'den başlık satırıyla kopyalayıp yapıştırın ya da CSV seçin. '
+                "Sütunlar: plaka, daire, ad, son_gun, gunler, saat. Yalnızca plaka zorunlu.</p>"
+                '<input type="file" accept=".csv,.txt" data-into="csv">'
+                '<textarea id="csv" name="csv" rows="5" required '
+                'placeholder="plaka;daire;ad"></textarea>'
+                '<div class="row"><button>Yükle</button>'
+                '<a href="/sakinler.csv">Listeyi indir</a></div></form>',
                 message, code, active="/sakinler",
             )
+
+        def _settings(self, message: str = "", code: int = 200):
+            if auth.fixed:
+                form = '<p class="card">Şifre ayar dosyasında tanımlı; oradan değiştirilir.</p>'
+            else:
+                fields = "".join(
+                    f'<input type="password" name="{name}" placeholder="{label}" required>'
+                    for name, label in (("eski", "Eski şifre"), ("yeni", "Yeni şifre (en az 6)"),
+                                        ("tekrar", "Yeni şifre tekrar"))
+                )
+                form = (f'<form class="card row" method="post" action="/sifre">{self._hidden()}'
+                        f'{fields}<button class="main">Değiştir</button></form>')
+            self._page("<h2>Yönetici şifresi</h2>" + form, message, code, active="/ayarlar")
 
         def _history(self, query: dict):
             wanted = query.get("ara", "")
@@ -283,6 +320,10 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 active="/gecmis",
             )
 
+        def _download(self, name: str, content: str):
+            self._send(200, ("\ufeff" + content).encode(), "text/csv; charset=utf-8",
+                       {"Content-Disposition": f'attachment; filename="{name}"'})
+
         def _csv(self):
             out = io.StringIO()
             writer = csv.writer(out)
@@ -291,8 +332,7 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 row = [_when(e.time), e.plate, e.flat, e.name, e.camera, e.direction, e.decision]
                 # Excel'in hücreyi formül sanmasını önle.
                 writer.writerow(["'" + c if c[:1] in "=+-@\t\r" else c for c in row])
-            self._send(200, ("\ufeff" + out.getvalue()).encode(), "text/csv; charset=utf-8",
-                       {"Content-Disposition": 'attachment; filename="kayitlar.csv"'})
+            self._download("kayitlar.csv", out.getvalue())
 
         def do_GET(self):
             url = urlsplit(self.path)
@@ -327,6 +367,10 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 self._history(query)
             elif path == "/kayitlar.csv":
                 self._csv()
+            elif path == "/sakinler.csv":
+                self._download("sakinler.csv", store.export_csv())
+            elif path == "/ayarlar":
+                self._settings()
             else:
                 self._page("<p>Sayfa yok.</p>", code=404, active="?")
 
@@ -335,10 +379,12 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 length = int(self.headers.get("Content-Length", 0))
             except ValueError:
                 length = -1
-            if not 0 <= length <= 10_000:
+            limit = 300_000 if urlsplit(self.path).path == "/ice-aktar" else 10_000
+            if not 0 <= length <= limit:
                 return self._page("", "İstek çok büyük ya da bozuk.", 400)
             raw = self.rfile.read(length).decode(errors="replace")
-            form = {k: v[0] for k, v in parse_qs(raw).items()}
+            fields = parse_qs(raw)
+            form = {k: v[0] for k, v in fields.items()}
             path = urlsplit(self.path).path
             # Başka bir siteden gönderilen formları reddet.
             origin = self.headers.get("Origin")
@@ -366,12 +412,31 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
                 auth.logout(self._session())
                 self._redirect("/giris", "kapici=; Path=/; Max-Age=0")
             elif path == "/ekle":
+                start, end = form.get("bas", ""), form.get("son", "")
                 try:
+                    if bool(start) != bool(end):
+                        raise ValueError("Saatin hem başını hem sonunu girin.")
                     plate = store.add(form.get("plaka", ""), form.get("daire", ""),
-                                      form.get("ad", ""), form.get("son_gun", ""))
+                                      form.get("ad", ""), form.get("son_gun", ""),
+                                      "".join(fields.get("gun", [])),
+                                      f"{start}-{end}" if start else "")
                 except ValueError as error:
                     return self._residents(str(error), 400)
                 self._residents(f"{display(plate)} kaydedildi.")
+            elif path == "/ice-aktar":
+                try:
+                    count = store.import_csv(form.get("csv", ""))
+                except ValueError as error:
+                    return self._residents(str(error), 400)
+                self._residents(f"{count} araç yüklendi.")
+            elif path == "/sifre":
+                if form.get("yeni") != form.get("tekrar"):
+                    return self._settings("Yeni şifreler aynı değil.", 400)
+                try:
+                    auth.change(self._session(), form.get("eski", ""), form.get("yeni", ""))
+                except ValueError as error:
+                    return self._settings(str(error), 400)
+                self._settings("Şifre değişti. Diğer cihazlardaki oturumlar kapatıldı.")
             elif path == "/misafir":
                 plate = normalize(form.get("plaka", ""))
                 known = store.residents().get(plate)

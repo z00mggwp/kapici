@@ -4,7 +4,7 @@ import logging
 from collections import defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import datetime
 
 from .gate import GateError
 from .plates import match, normalize
@@ -48,9 +48,10 @@ class Engine:
         self._quiet: dict[str, tuple[float, str]] = {}  # plaka -> (bitiş, son karar)
 
     def feed(self, reads: list[Read], now: float, photo: Callable[[], str] | None = None,
-             today: date | None = None) -> list[tuple[str, str]]:
+             clock: datetime | None = None) -> list[tuple[str, str]]:
         """Bir karedeki okumaları işler; verilen (plaka, karar) listesini döndürür."""
         residents = self.store.residents()
+        clock = clock or datetime.now()
         plates = set()
         for read in reads:
             text = normalize(read.text)
@@ -69,8 +70,8 @@ class Engine:
         for plate in sorted(plates):
             if plate in self._quiet:
                 until, last = self._quiet[plate]
-                rejected = last in ("kayitsiz", "suresi_dolmus")
-                if rejected and self._allowed(residents.get(plate), today):
+                rejected = last in ("kayitsiz", "suresi_dolmus", "saat_disi")
+                if rejected and self._allowed(residents.get(plate), clock):
                     del self._quiet[plate]  # beklerken kaydedildi: hemen değerlendir
                 else:
                     # Görüntüde durdukça sessizlik uzar; park etmiş araç kapıyı açtırıp
@@ -83,17 +84,16 @@ class Engine:
             if len(times) < self.rules.min_reads:
                 continue
             del self._seen[plate]
-            decisions.append((plate, self._decide(plate, residents, now, photo, today)))
+            decisions.append((plate, self._decide(plate, residents, now, photo, clock)))
         return decisions
 
-    def _allowed(self, resident, today) -> bool:
-        return resident is not None and not resident.expired(today or date.today())
+    def _allowed(self, resident, clock) -> bool:
+        return resident is not None and not resident.refusal(clock)
 
-    def _decide(self, plate, residents, now, photo, today) -> str:
+    def _decide(self, plate, residents, now, photo, clock) -> str:
         resident = residents.get(plate)
-        expired = resident is not None and resident.expired(today or date.today())
         quiet = self.rules.cooldown
-        if self.open_for_all or self._allowed(resident, today):
+        if self.open_for_all or self._allowed(resident, clock):
             try:
                 self.open_gate()
                 decision = "acildi"
@@ -101,7 +101,7 @@ class Engine:
                 log.error("%s", error)
                 decision, quiet = "role_hatasi", 5.0  # kısa süre sonra yeniden dene
         else:
-            decision = "suresi_dolmus" if expired else "kayitsiz"
+            decision = resident.refusal(clock) if resident else "kayitsiz"
         self._quiet[plate] = (now + quiet, decision)
         path = ""
         if photo:

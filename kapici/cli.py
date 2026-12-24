@@ -120,6 +120,8 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--daire", default="")
     add.add_argument("--ad", default="")
     add.add_argument("--son-gun", default="", help="misafir için, YYYY-AA-GG")
+    add.add_argument("--gunler", default="", help="ör. 12345 = hafta içi (1 pazartesi)")
+    add.add_argument("--saat", default="", help="ör. 09:00-18:00")
     remove = sub.add_parser("sil", help="araç kaydını sil")
     remove.add_argument("plaka")
     sub.add_parser("liste", help="kayıtlı araçlar")
@@ -131,6 +133,8 @@ def _parser() -> argparse.ArgumentParser:
     read = sub.add_parser("oku", help="fotoğraftaki plakayı oku (deneme)")
     read.add_argument("foto")
     sub.add_parser("kontrol", help="kurulumu denetle (kapıyı açmaz)")
+    demo = sub.add_parser("demo", help="kamerasız deneme (uydurma araçlar, şifre: demo)")
+    demo.add_argument("--port", type=int, default=8450)
     sub.add_parser("sifre", help="panel yönetici şifresini belirle ya da değiştir")
     test = sub.add_parser("kapi-test", help="kamera tanımındaki kapıya sinyal gönder")
     test.add_argument("kamera")
@@ -159,6 +163,13 @@ def main(argv: list[str] | None = None) -> int:
                 print("Plaka bulunamadı.")
             return 0 if reads else 1
 
+        if args.command == "demo":
+            from .demo import settings as demo_settings
+
+            log.info("Deneme modu: panel http://127.0.0.1:%s, şifre: demo", args.port)
+            run(demo_settings(args.port))
+            return 0
+
         settings = config.load(args.ayar)
         if args.command == "calistir":
             run(settings)
@@ -185,7 +196,8 @@ def main(argv: list[str] | None = None) -> int:
             store.set_setting("sifre", hash_password(first))
             print("Şifre kaydedildi.")
         elif args.command == "ekle":
-            print(store.add(args.plaka, args.daire, args.ad, args.son_gun), "kaydedildi.")
+            print(store.add(args.plaka, args.daire, args.ad, args.son_gun, args.gunler, args.saat),
+                  "kaydedildi.")
         elif args.command == "sil":
             if not store.remove(args.plaka):
                 print("Bulunamadı.")
@@ -193,7 +205,8 @@ def main(argv: list[str] | None = None) -> int:
             print("Silindi.")
         elif args.command == "liste":
             for r in store.residents().values():
-                print(f"{r.plate:11} daire {r.flat or '-':6} {r.name} {r.last_day}".rstrip())
+                print(f"{r.plate:11} daire {r.flat or '-':6} {r.name} {r.last_day} "
+                      f"{r.schedule()}".rstrip())
         elif args.command == "ice-aktar":
             count = store.import_csv(Path(args.dosya).read_text(encoding="utf-8-sig"))
             print(count, "araç yüklendi.")

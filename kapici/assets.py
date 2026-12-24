@@ -16,7 +16,8 @@ main{max-width:72rem;margin:0 auto;padding:1rem}
 h2{font-size:1rem;margin:1.5rem 0 .5rem}h2:first-child{margin-top:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.8rem}
 .cameras{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(26rem,100%),1fr))}
-.view{position:relative;background:#000;border-radius:6px;overflow:hidden;aspect-ratio:3/2}
+.view{position:relative;background:#000;border-radius:6px;overflow:hidden;aspect-ratio:3/2;
+max-height:56vh;width:100%}
 .view img{width:100%;height:100%;object-fit:contain;display:block}
 .view p{position:absolute;inset:0;margin:0;display:grid;place-content:center;color:#c9ced4}
 .view img[hidden],.view p[hidden]{display:none}
@@ -41,7 +42,11 @@ border-radius:6px;padding:.45rem .65rem}
 button{cursor:pointer}button.main{background:var(--accent);border-color:var(--accent);
 color:var(--card);font-weight:600}
 .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-main>form.row{margin-bottom:.6rem}.msg{margin:0 0 1rem}a{color:var(--accent)}
+main>form.row{margin-bottom:.6rem}
+textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);
+border-radius:6px;padding:.45rem .65rem;width:100%;margin:.5rem 0}
+details{margin:.6rem 0}summary{cursor:pointer;color:var(--dim)}details .row{margin-top:.5rem}
+form.card>button{margin-top:.6rem}.msg{margin:0 0 1rem}a{color:var(--accent)}
 .login{max-width:21rem;margin:12vh auto}.login input,.login button{width:100%;margin-top:.5rem}
 """
 
@@ -107,6 +112,15 @@ document.querySelectorAll("form[data-confirm]").forEach((form) =>
     if (!confirm(form.dataset.confirm)) event.preventDefault();
   }));
 
+document.querySelectorAll("input[data-into]").forEach((input) =>
+  input.addEventListener("change", async () => {
+    const data = await input.files[0].arrayBuffer();
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(data); }
+    catch { text = new TextDecoder("windows-1254").decode(data); } // Türkçe Excel
+    document.getElementById(input.dataset.into).value = text;
+  }));
+
 // Kamera görüntüsü: bir kare gelmeden yenisi istenmez.
 document.querySelectorAll(".view").forEach((view) => {
   const img = view.querySelector("img"), note = view.querySelector("p");
@@ -132,7 +146,7 @@ if (events) {
           const row = el("span", undefined, "row");
           row.append(plate(s), tag(s));
           if (who(s)) row.append(el("strong", who(s)));
-          if (!s.good) row.append(guest(s));
+          if (!s.good && s.refusal !== "saat_disi") row.append(guest(s));
           if (!s.registered) row.append(register(s));
           return [row];
         });

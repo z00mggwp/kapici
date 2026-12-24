@@ -75,6 +75,17 @@ class Auth:
             entry = self._sessions.get(session)
         return entry[1] if entry and entry[0] > time.monotonic() else None
 
+    def change(self, session: str, old: str, new: str) -> None:
+        """Şifreyi değiştirir ve diğer oturumları kapatır."""
+        if self.fixed:
+            raise ValueError("Şifre ayar dosyasında tanımlı; oradan değiştirin.")
+        if not verify_hash(old, self.store.setting("sifre")):
+            time.sleep(1)
+            raise ValueError("Eski şifre yanlış.")
+        self.store.set_setting("sifre", hash_password(new))
+        with self._lock:
+            self._sessions = {k: v for k, v in self._sessions.items() if k == session}
+
     def logout(self, session: str) -> None:
         with self._lock:
             self._sessions.pop(session, None)

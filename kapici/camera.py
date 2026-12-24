@@ -18,6 +18,16 @@ def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, o
     """(zaman, BGR kare) üretir. Canlı kaynakta hep en yeni kareyi verir."""
     import cv2
 
+    if str(source) == "demo":
+        from .demo import draw, plate_at
+
+        began = time.monotonic()
+        while not stop.is_set():
+            now = time.monotonic()
+            yield now, draw(plate_at(now - began))
+            stop.wait(1 / fps)
+        return
+
     source = _source(source)
     if isinstance(source, str) and Path(source).is_file():
         capture = cv2.VideoCapture(source)

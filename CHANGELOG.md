@@ -1,5 +1,12 @@
 # Değişiklikler
 
+## 0.4.0
+
+- `kapici demo`: kamera ve röle olmadan deneme.
+- Gün ve saat sınırlı giriş izni.
+- Panelden toplu yükleme (Türkçe Excel'in `;` ayracı dahil), liste indirme, şifre değiştirme.
+- Eski veritabanları kendiliğinden güncellenir.
+
 ## 0.3.0
 
 - Uzaktaki (küçük) plakalar için ikinci bir algılayıcı.

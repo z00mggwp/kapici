@@ -12,6 +12,8 @@ from an IP/USB camera, opens a barrier through a relay, and logs entries and exi
 ## Neler yapar
 
 - Kayıtlı plakaya kapıyı açar; kayıtsız ve süresi dolmuş olanı kaydeder, açmaz.
+- Araca yalnızca belirli gün ve saatlerde izin verebilirsiniz (temizlikçi, servis).
+- Sakin listesini Excel'den yapıştırıp toplu yükleyin, panelden indirin, şifreyi değiştirin.
 - Misafir için son gün verebilirsiniz; kapıda bekleyen araca canlı ekrandan tek tıkla
   **bugünlük izin** verin, kapı açılır.
 - Sakin listesi her gün `yedek/` klasörüne yedeklenir (`kapici ice-aktar` ile geri yüklenir).
@@ -21,6 +23,17 @@ from an IP/USB camera, opens a barrier through a relay, and logs entries and exi
   düzenle, ara; kayıtsız aracı tek tıkla kaydet; geçmişte ara ve indir; kapıyı elle aç.
 - Tek karelik yanlış okumayla açmaz: aynı plakayı birkaç karede görmesi gerekir.
 - İsteğe bağlı geçiş fotoğrafı; eski kayıtlar kendiliğinden silinir.
+
+## Kamera almadan deneyin
+
+```bash
+pip install git+https://github.com/z00mggwp/kapici.git
+kapici demo
+```
+
+<http://127.0.0.1:8450> adresini açın, şifre `demo`. Uydurma plakalı çizim araçlar sırayla
+kapıya gelir: kayıtlı olana açılır, kayıtsız olana açılmaz. Gerçek röleye dokunmaz, her
+çalıştırmada sıfırdan başlar.
 
 ## Gerekli eşyalar
 
@@ -81,6 +94,7 @@ Plaka tanıma modelleri (yaklaşık 13 MB) ilk çalıştırmada indirilir.
 kapici oku arac.jpg                     # bir fotoğrafta plaka okunuyor mu?
 kapici ekle "34 ABC 123" --daire 5 --ad "Ayşe"
 kapici ekle "06 KLM 45" --daire 2 --son-gun 2027-01-15    # misafir
+kapici ekle "35 TR 4096" --gunler 25 --saat 09:00-17:00   # salı ve cuma
 kapici ice-aktar ornek/sakinler.csv     # toplu yükleme
 kapici kapi-test giris                  # röle bağlantısını dene
 kapici kontrol                          # kamera, okuma ve röle tamam mı? (kapıyı açmaz)

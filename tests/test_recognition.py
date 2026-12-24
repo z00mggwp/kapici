@@ -3,10 +3,13 @@
 İlk çalıştırmada modeller indirilir (yaklaşık 13 MB).
 """
 
+import threading
+import time
+
 import pytest
 from scene import scene
 
-from kapici import config
+from kapici import config, demo
 from kapici.check import check
 from kapici.cli import run
 from kapici.store import Store
@@ -82,3 +85,26 @@ def test_far_plate_needs_the_second_detector(recognizer):
     canvas[192:192 + small.shape[0], 288:288 + small.shape[1]] = small
     assert recognizer(canvas, wide=False) == []
     assert [r.text for r in recognizer(canvas)] == ["34ABC123"]
+
+
+def test_demo_mode_runs_without_a_camera(recognizer, tmp_path):
+    settings = demo.settings(port=0, folder=tmp_path)
+    stop = threading.Event()
+    worker = threading.Thread(target=run, args=(settings, recognizer, stop))
+    worker.start()
+    store = Store(settings.database)
+    try:
+        deadline = time.monotonic() + 30
+        while not store.events() and time.monotonic() < deadline:
+            time.sleep(0.2)
+        assert [(e.plate, e.decision) for e in store.events()] == [("34ABC123", "acildi")]
+    finally:
+        stop.set()
+        worker.join(timeout=20)
+        store.close()
+
+
+def test_every_demo_plate_is_readable(recognizer):
+    for plate, _ in demo.CYCLE:
+        if plate:
+            assert [r.text for r in recognizer(demo.draw(plate))] == [plate.replace(" ", "")]
