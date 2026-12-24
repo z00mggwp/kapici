@@ -1,5 +1,10 @@
 # Değişiklikler
 
+## Yayımlanmadı
+
+- README'de "yalnızca kamera ve bilgisayar" başlangıç yolu, `kontrol.bat`.
+- `kur.bat` USB röle desteğini de kuruyor.
+
 ## 0.5.0
 
 - IP kamera TCP üzerinden okunuyor; yanıt vermeyen kamera 30 yerine 10 saniyede bırakılıyor.

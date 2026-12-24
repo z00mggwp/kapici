@@ -6,7 +6,7 @@ set "PY="
 for %%V in (3.13 3.12 3.11 3.14) do if not defined PY py -%%V -c "" >nul 2>&1 && set "PY=py -%%V"
 if not defined PY set "PY=python"
 %PY% -m venv --clear .venv || goto hata
-.venv\Scripts\python -m pip install . || goto hata
+.venv\Scripts\python -m pip install .[seri] || goto hata
 if not exist kapici.toml copy ornek\kapici.toml kapici.toml
 echo.
 echo Kurulum tamam. kapici.toml dosyasina kamera adresini yazin, sonra baslat.bat

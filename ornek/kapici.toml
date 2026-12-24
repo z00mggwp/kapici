@@ -31,7 +31,8 @@ sure = 1
 
 [[kamera]]
 ad = "giris"
-kaynak = "rtsp://kullanici:parola@192.168.1.64:554/Streaming/Channels/101"   # USB kamera: "0"
+# USB kamera: "0". IP kamera: rtsp://kullanici:parola@adres:554/...  (README'de örnekler)
+kaynak = "rtsp://kullanici:parola@192.168.1.64:554/Streaming/Channels/101"
 yon = "giris"
 kapi = "bariyer"
 # alan = [0.2, 0.3, 0.8, 1.0]   # yalnızca bu bölgeye bak (sol, üst, sağ, alt)

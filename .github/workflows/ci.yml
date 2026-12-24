@@ -23,6 +23,7 @@ jobs:
         shell: cmd
         run: |
           call kur.bat
+          call kontrol.bat || echo "beklenen: ornek kamera adresi yok"
           .venv\Scripts\kapici --version
           call otomatik-baslat.bat
           type "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\kapici-baslat.bat"

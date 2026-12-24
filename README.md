@@ -24,6 +24,47 @@ from an IP/USB camera, opens a barrier through a relay, and logs entries and exi
 - Tek karelik yanlış okumayla açmaz: aynı plakayı birkaç karede görmesi gerekir.
 - İsteğe bağlı geçiş fotoğrafı; eski kayıtlar kendiliğinden silinir.
 
+## Elinizde yalnızca kamera ve bilgisayar varsa
+
+Röle ve bariyer olmadan başlayabilirsiniz: **deneme** modunda Kapıcı plakaları okur ve
+kaydeder, kapıya hiç dokunmaz. Windows için:
+
+1. [python.org](https://www.python.org/downloads/)'dan 64 bit **Python 3.13** kurun.
+2. [Kapıcı'yı ZIP olarak indirin](https://github.com/z00mggwp/kapici/archive/refs/heads/main.zip),
+   klasöre çıkarın, `kur.bat` dosyasına çift tıklayın.
+3. `kapici.toml` dosyasını Not Defteri ile açın ve `kaynak` satırını değiştirin.
+   `tur = "deneme"` satırı olduğu gibi kalsın.
+
+   | Kameranız | `kaynak` satırı |
+   | --- | --- |
+   | USB (web kamerası) | `kaynak = "0"` (açılmazsa `"1"`) |
+   | IP, Hikvision | `kaynak = "rtsp://kullanici:parola@192.168.1.64:554/Streaming/Channels/101"` |
+   | IP, Dahua | `kaynak = "rtsp://kullanici:parola@192.168.1.108:554/cam/realmonitor?channel=1&subtype=0"` |
+   | IP, TP-Link Tapo | `kaynak = "rtsp://kullanici:parola@192.168.1.50:554/stream1"` |
+
+   IP adresi, kameranızın uygulamasında ya da modemin cihaz listesinde yazar. Başka markada
+   "marka adı + RTSP adresi" diye arayın. Parolada `@` varsa `%40`, `#` varsa `%23` yazın.
+   Yalnızca kendi uygulamasıyla izlenen, RTSP vermeyen kameralar çalışmaz.
+4. `kontrol.bat` dosyasına çift tıklayın. Görüntü geliyorsa `TAMAM` yazar ve kameranın
+   gördüğü kareyi `kontrol-giris.jpg` olarak kaydeder.
+5. `baslat.bat` ile çalıştırın, <http://127.0.0.1:8450> adresinde şifrenizi belirleyin,
+   **Sakinler** sayfasına plakaları ekleyin.
+
+Birkaç gün böyle izleyin: **Geçmiş** sayfasında doğru okuyorsa röle alın.
+
+### Kapıyı açmak için sonradan gerekecekler
+
+Bariyer ya da motorlu kapı yoksa o da gerekir. Motoru olan bir kapıda yalnızca röle ve iki
+tel yeter. Şu ikisinden birini seçin:
+
+| Röle | Ne zaman | `kapici.toml` |
+| --- | --- | --- |
+| **Shelly Plus 1** ya da **Shelly 1 Gen3 / Gen4** (Wi-Fi, kuru kontak) | Bilgisayar motora uzaksa | `tur = "shelly"`, `adres = "http://röle-ip"`, `sifre = "..."` |
+| **LCUS-1 USB röle** (CH340) | Bilgisayardan motora tel çekilebiliyorsa; en ucuzu | `tur = "seri"`, `adres = "COM3"` |
+
+"PM" ya da "Mini PM" yazan Shelly modellerini almayın: kuru kontak çıkışları yoktur.
+Bağlantıyı aşağıdaki [Bağlantı](#bağlantı) bölümüne göre yaptırın, sonra `kapici kapi-test giris`.
+
 ## Kamera almadan deneyin
 
 ```bash
