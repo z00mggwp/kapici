@@ -1,0 +1,113 @@
+# Kapıcı
+
+Apartman ve siteler için plaka tanıma: araç kapıya gelir, plaka kayıtlıysa bariyer açılır,
+giriş ve çıkışlar kaydedilir. Her şey kendi bilgisayarınızda çalışır; görüntü hiçbir yere
+gönderilmez, aylık ücret yoktur.
+
+*Self-hosted license plate gate opener for apartment buildings (Turkish UI). Reads plates
+from an IP/USB camera, opens a barrier through a relay, and logs entries and exits.*
+
+## Neler yapar
+
+- Kayıtlı plakaya kapıyı açar; kayıtsız ve süresi dolmuş olanı kaydeder, açmaz.
+- Misafir için son gün verebilirsiniz.
+- Giriş-çıkış geçmişi ve "şu an içeride kim var" listesi.
+- Telefondan ya da bilgisayardan web paneli: sakin ekle/sil, geçmişi indir, kapıyı elle aç.
+- Tek karelik yanlış okumayla açmaz: aynı plakayı birkaç karede görmesi gerekir.
+- İsteğe bağlı geçiş fotoğrafı; eski kayıtlar kendiliğinden silinir.
+
+## Gerekli eşyalar
+
+| Eşya | Ne aranmalı |
+| --- | --- |
+| **Kamera** | RTSP veren dış mekân IP kamera (IP66+). Gece görüşü (IR) olmalı; enstantane (shutter) elle ayarlanabilmeli; yakınlaştırmalı (ör. 2.8–12 mm) lens işinizi kolaylaştırır. Denemek için USB web kamerası yeter. |
+| **Bilgisayar** | Sürekli açık kalacak bir mini PC (4 çekirdek, 8 GB RAM yeterli olmalı) ya da Raspberry Pi 5. |
+| **Röle** | Ağdan kontrol edilen, **kuru kontak** çıkışlı bir röle, ör. Shelly Plus 1. USB röle (LCUS tipi) ya da Raspberry Pi GPIO rölesi de olur. |
+| **Bariyer / kapı motoru** | Kumanda kartında harici buton (start) girişi olan herhangi bir motor. Zaten varsa yenisi gerekmez. |
+| **Ağ** | Kameraya kablolu ağ; PoE kamera alırsanız bir PoE switch. |
+| **Güç** | Elektrik kesintisi için küçük bir UPS. |
+| **Levha** | "Bu alanda plaka tanıma yapılmaktadır" aydınlatma levhası (KVKK). |
+
+Çıkışta da takip istiyorsanız ikinci bir kamera gerekir.
+
+## Bağlantı
+
+```
+Kamera ──ağ──> Bilgisayar (Kapıcı) ──ağ/USB──> Röle ──2 tel──> Motorun buton girişi
+```
+
+- Rölenin kontağını motor kartındaki **buton girişine** bağlayın (etiketi genelde
+  `START`, `PB` ya da `OPEN`). Motorun besleme hattını röle üzerinden anahtarlamayın.
+- Motorun **fotoseli / emniyet döngüsü bağlı ve çalışır** kalmalı. Kapıcı yalnızca butona
+  basar; aracın ya da insanın üstüne kapanmayı önlemek motorun işidir.
+- 230 V bağlantıları elektrikçiye ya da kapı motoru servisine yaptırın.
+- Shelly kullanıyorsanız cihaza parola koyun; yoksa aynı ağdaki herkes kapıyı açabilir.
+
+## Kamerayı yerleştirme
+
+- Plaka görüntüde en az 120 piksel genişliğinde olsun.
+- Kamera araca olabildiğince karşıdan baksın; 30 dereceden fazla açıdan kaçının.
+- Aracın durduğu ya da yavaşladığı noktayı görsün.
+- Gece için enstantaneyi 1/500 sn ya da daha kısa yapın, yoksa hareketli plaka bulanır.
+
+## Kurulum
+
+Python 3.11 veya üstü gerekir.
+
+```bash
+git clone https://github.com/z00mggwp/kapici.git
+cd kapici
+python -m venv .venv
+. .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install .                 # USB röle: ".[seri]"   Pi GPIO: ".[gpio]"
+cp ornek/kapici.toml .        # kamera adresini ve röleyi yazın
+```
+
+Plaka tanıma modelleri (yaklaşık 13 MB) ilk çalıştırmada indirilir.
+
+```bash
+kapici oku arac.jpg                     # bir fotoğrafta plaka okunuyor mu?
+kapici ekle "34 ABC 123" --daire 5 --ad "Ayşe"
+kapici ekle "06 KLM 45" --daire 2 --son-gun 2027-01-15    # misafir
+kapici ice-aktar ornek/sakinler.csv     # toplu yükleme
+kapici kapi-test giris                  # röle bağlantısını dene
+kapici calistir                         # izlemeye başla
+```
+
+Panel: <http://127.0.0.1:8450>. Telefondan erişmek için `kapici.toml` içinde
+`adres = "0.0.0.0"` yazıp bir `sifre` belirleyin (parolasız ağa açılmaz). Panel HTTP
+kullanır: yalnızca güvendiğiniz yerel ağda açın, internete port yönlendirmeyin.
+
+Önce `tur = "deneme"` ile bir süre çalıştırın: kapıya dokunmadan neyi okuduğunu panelden
+görürsünüz. Bilgisayar açılınca kendiliğinden başlaması için Linux'ta
+[`ornek/kapici.service`](ornek/kapici.service) dosyasını kullanabilirsiniz.
+
+## Ne kadar güvenli?
+
+Plaka tanıma **kolaylıktır, güvenlik sistemi değildir**. Kayıtlı bir plakanın çıktısını
+tutan biri de kapıyı açtırabilir. Güvenlik önemliyse kamera kaydı, güvenlik görevlisi ya
+da ikinci bir doğrulama kullanın.
+
+`0/O`, `8/B` gibi karışıklıklar yalnızca okunan metin geçerli bir Türk plakası olamıyorsa
+düzeltilir; böylece başka bir aracın gerçek plakası sizinkine benzetilmez.
+
+## Kişisel veriler (KVKK)
+
+Plaka kişisel veridir. Site yönetimi olarak: girişe aydınlatma levhası asın, sakinleri
+bilgilendirin, kayıtları gereğinden uzun tutmayın (`kayit_gunu`, varsayılan 30 gün),
+paneli yalnızca yetkililere açın. Bu yazılım hukuki uygunluğu sizin yerinize sağlamaz.
+
+## Test durumu
+
+Otomatik testler uydurma plakalarla üretilen **sentetik** görüntüler ve sahte bir röle
+kullanır. Gerçek kamerada, gece ve yağmurda doğruluk henüz ölçülmedi; kendi kapınızda
+`deneme` modunda denemeden gerçek röleye bağlamayın. Sonuçlarınızı bir issue olarak
+yazarsanız çok işe yarar (fotoğraflarda plakayı kapatın).
+
+## Teşekkür
+
+Plaka bulma ve okuma [fast-alpr](https://github.com/ankandrew/fast-alpr) ile yapılır.
+
+## Lisans
+
+[MIT](LICENSE)

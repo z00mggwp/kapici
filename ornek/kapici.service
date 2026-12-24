@@ -1,0 +1,15 @@
+# /etc/systemd/system/kapici.service  (yolları ve kullanıcıyı kendinize göre değiştirin)
+[Unit]
+Description=Kapici plaka tanima
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kapici
+WorkingDirectory=/opt/kapici
+ExecStart=/opt/kapici/.venv/bin/kapici -c /opt/kapici/kapici.toml calistir
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

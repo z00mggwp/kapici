@@ -1,0 +1,62 @@
+"""Kameradan (IP/RTSP, USB ya da video dosyası) kare alma."""
+
+import logging
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+log = logging.getLogger("kapici")
+
+
+def _source(value) -> int | str:
+    text = str(value)
+    return int(text) if text.isdigit() else text
+
+
+def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, object]]:
+    """(zaman, BGR kare) üretir. Canlı kaynakta hep en yeni kareyi verir."""
+    import cv2
+
+    source = _source(source)
+    if isinstance(source, str) and Path(source).is_file():
+        capture = cv2.VideoCapture(source)
+        rate = capture.get(cv2.CAP_PROP_FPS) or 25
+        step = max(1, round(rate / fps))
+        index = 0
+        while not stop.is_set():
+            ok, frame = capture.read()
+            if not ok:
+                break
+            if index % step == 0:
+                yield index / rate, frame
+            index += 1
+        capture.release()
+        return
+
+    latest: list = [None]
+    lock = threading.Lock()
+
+    def grab() -> None:
+        # RTSP kareleri biriktirir; ayrı iş parçacığı tamponu sürekli boşaltır.
+        capture = cv2.VideoCapture(source)
+        while not stop.is_set():
+            ok, frame = capture.read()
+            if ok:
+                with lock:
+                    latest[0] = frame
+                continue
+            log.warning("Kamera görüntüsü kesildi, yeniden bağlanılıyor")
+            capture.release()
+            stop.wait(3)
+            capture = cv2.VideoCapture(source)
+        capture.release()
+
+    threading.Thread(target=grab, daemon=True).start()
+    while not stop.is_set():
+        started = time.monotonic()
+        with lock:
+            frame, latest[0] = latest[0], None
+        if frame is not None:
+            yield started, frame
+        stop.wait(max(0.01, 1 / fps - (time.monotonic() - started)))

@@ -1,0 +1,99 @@
+"""Kare kare gelen okumalardan "kapıyı aç / açma" kararı üretir."""
+
+import logging
+from collections import defaultdict, deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+
+from .gate import GateError
+from .plates import match, normalize
+from .store import Store
+
+log = logging.getLogger("kapici")
+
+
+@dataclass(frozen=True)
+class Read:
+    text: str
+    confidence: float
+
+
+@dataclass(frozen=True)
+class Rules:
+    min_reads: int = 3  # aynı plaka kaç karede okunmalı
+    window: float = 3.0  # bu kadar saniye içinde
+    min_confidence: float = 0.6
+    cooldown: float = 30.0  # araç görüntüden çıktıktan sonra tekrar açmadan önce
+
+
+class Engine:
+    """Tek bir kameranın karar mantığı."""
+
+    def __init__(self, store: Store, open_gate: Callable[[], None], camera: str,
+                 direction: str, open_for_all: bool = False, rules: Rules = Rules()):
+        self.store = store
+        self.open_gate = open_gate
+        self.camera = camera
+        self.direction = direction
+        self.open_for_all = open_for_all
+        self.rules = rules
+        self._seen: defaultdict[str, deque[float]] = defaultdict(deque)
+        self._quiet_until: dict[str, float] = {}
+
+    def feed(self, reads: list[Read], now: float, photo: Callable[[], str] | None = None,
+             today: date | None = None) -> list[tuple[str, str]]:
+        """Bir karedeki okumaları işler; verilen (plaka, karar) listesini döndürür."""
+        residents = self.store.residents()
+        plates = set()
+        for read in reads:
+            text = normalize(read.text)
+            if read.confidence >= self.rules.min_confidence and 5 <= len(text) <= 10:
+                plates.add(match(text, residents) or text)
+
+        for plate in [p for p, until in self._quiet_until.items() if now >= until]:
+            del self._quiet_until[plate]
+        for plate, times in list(self._seen.items()):
+            while times and now - times[0] > self.rules.window:
+                times.popleft()
+            if not times:
+                del self._seen[plate]
+
+        decisions = []
+        for plate in sorted(plates):
+            if plate in self._quiet_until:
+                # Görüntüde durdukça sessizlik uzar; park etmiş araç kapıyı açtırıp durmaz.
+                self._quiet_until[plate] = now + self.rules.cooldown
+                continue
+            times = self._seen[plate]
+            times.append(now)
+            if len(times) < self.rules.min_reads:
+                continue
+            del self._seen[plate]
+            decisions.append((plate, self._decide(plate, residents, now, photo, today)))
+        return decisions
+
+    def _decide(self, plate, residents, now, photo, today) -> str:
+        resident = residents.get(plate)
+        expired = resident is not None and resident.expired(today or date.today())
+        quiet = self.rules.cooldown
+        if self.open_for_all or (resident is not None and not expired):
+            try:
+                self.open_gate()
+                decision = "acildi"
+            except GateError as error:
+                log.error("%s", error)
+                decision, quiet = "role_hatasi", 5.0  # kısa süre sonra yeniden dene
+        else:
+            decision = "suresi_dolmus" if expired else "kayitsiz"
+        self._quiet_until[plate] = now + quiet
+        path = ""
+        if photo:
+            try:
+                path = photo()
+            except OSError as error:
+                log.error("Fotoğraf kaydedilemedi: %s", error)
+        self.store.log(plate, self.camera, self.direction, decision,
+                       resident.flat if resident else "", path)
+        log.info("%s %s: %s -> %s", self.camera, self.direction, plate, decision)
+        return decision
