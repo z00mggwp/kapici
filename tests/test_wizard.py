@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -65,9 +68,12 @@ def test_windows_line_endings_and_bom_survive(tmp_path):
     assert tomllib.loads(raw.decode())["kamera"][0]["kaynak"] == 'rtsp://a/"b'
 
 
-def test_unreachable_camera_never_prints_its_password(capfd):
-    from kapici.check import grab
-
-    assert grab("rtsp://admin:cok%40gizli-parola@127.0.0.1:1/yol", 1) is None
-    output = capfd.readouterr()
-    assert "gizli-parola" not in output.out + output.err
+def test_unreachable_camera_never_prints_its_password():
+    # Ayrı süreç: OpenCV'nin uyarı düzeyi ilk yüklemede belli oluyor.
+    code = ("from kapici.check import grab; "
+            "assert grab('rtsp://admin:cok%40gizli-parola@127.0.0.1:1/yol', 1) is None")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OPENCV")}
+    env["PYTHONPATH"] = os.getcwd()
+    run_ = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+                          check=True, timeout=60)
+    assert b"gizli-parola" not in run_.stdout + run_.stderr
