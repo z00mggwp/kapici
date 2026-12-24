@@ -67,7 +67,9 @@ Kamera ──ağ──> Bilgisayar (Kapıcı) ──ağ/USB──> Röle ──2
 - Plaka görüntüde en az 120 piksel genişliğinde olsun.
 - Kamera araca olabildiğince karşıdan baksın; 30 dereceden fazla açıdan kaçının.
 - Aracın durduğu ya da yavaşladığı noktayı görsün.
-- Gece için enstantaneyi 1/500 sn ya da daha kısa yapın, yoksa hareketli plaka bulanır.
+- Enstantaneyi 1/500 sn ya da daha kısa yapın, yoksa hareketli plaka bulanır. Plakası 150
+  piksel görünen, 10 km/sa giden bir araçta bulanıklık 1/500'de yaklaşık 2 piksel, 1/50'de
+  16 pikseldir; 16 pikselde plaka okunmaz. Gece bunun için IR aydınlatma gerekir.
 
 ## Kurulum
 
@@ -131,9 +133,16 @@ paneli yalnızca yetkililere açın. Bu yazılım hukuki uygunluğu sizin yerini
 
 ## Test durumu
 
-Testler ve ölçümler uydurma plakalarla üretilen **sentetik** görüntüler kullanır. Gerçek
-kamerada henüz denenmedi; gerçek hayatta sonuçlar bundan kötü olabilir. Kendi kapınızda
-`deneme` modunda denemeden gerçek röleye bağlamayın.
+Kurulu bir **kapı kamerasında henüz denenmedi**. Kendi kapınızda `deneme` modunda denemeden
+gerçek röleye bağlamayın.
+
+**Gerçek fotoğraflar:** 47 Türk plakalı araç fotoğrafında (gündüz, duran araç, önden, plaka
+yaklaşık 70–100 piksel) 43'ü doğru okundu, güvenilir sayılan yanlış okuma çıkmadı. Aynı
+fotoğraflar büyütülüp yapay hareket bulanıklığı eklenince 9 piksellik bulanıklıkta 14'e,
+15 piksellikte 1'e düştü. Küçük bir örnek, gece ve yağmur yok. Fotoğraflar repoda değil.
+
+**Sentetik görüntüler:** otomatik testler ve aşağıdaki tablo uydurma plakalar kullanır;
+gerçek hayatta sonuçlar bundan kötü olabilir.
 
 Tek karede okuma (60 plaka, `python tests/olcum.py`). "Yanlış": güvenilir sayılan ama hatalı
 okuma. Kapı açılması için ayrıca aynı plakanın 3 karede görülmesi gerekir.
