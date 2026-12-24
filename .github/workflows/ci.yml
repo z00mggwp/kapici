@@ -24,3 +24,6 @@ jobs:
         run: |
           call kur.bat
           .venv\Scripts\kapici --version
+          call otomatik-baslat.bat
+          type "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\kapici-baslat.bat"
+          call otomatik-baslat.bat kaldir

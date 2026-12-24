@@ -29,6 +29,9 @@ class Config:
     web_host: str = "127.0.0.1"
     web_port: int = 8450
     web_password: str = ""
+    notify_url: str = ""
+    notify_kinds: tuple[str, ...] = ("kamera", "role")
+    log_file: Path | None = None
 
 
 def _only(table: dict, allowed: set[str], where: str) -> None:
@@ -41,13 +44,15 @@ def load(path: str | Path) -> Config:
     path = Path(path)
     with path.open("rb") as handle:
         data = tomllib.load(handle)
-    _only(data, {"genel", "panel", "kapi", "kamera"}, "Dosya")
+    _only(data, {"genel", "panel", "kapi", "kamera", "bildirim"}, "Dosya")
     general, web = data.get("genel", {}), data.get("panel", {})
     gates = data.get("kapi", {})
     _only(general, {"veritabani", "en_az_okuma", "pencere", "en_dusuk_guven", "en_dusuk_harf",
                     "bekleme", "kare_hizi", "kayit_gunu", "foto_klasoru",
-                    "yedek_klasoru"}, "[genel]")
+                    "yedek_klasoru", "gunluk"}, "[genel]")
     _only(web, {"adres", "port", "sifre"}, "[panel]")
+    notify = data.get("bildirim", {})
+    _only(notify, {"adres", "olaylar"}, "[bildirim]")
     base = path.resolve().parent
     defaults = Rules()
 
@@ -74,6 +79,7 @@ def load(path: str | Path) -> Config:
         raise ValueError("Her [[kamera]] için farklı bir 'ad' verin.")
     photos = general.get("foto_klasoru", "")
     backups = general.get("yedek_klasoru", "yedek")
+    journal = general.get("gunluk", "kapici.log")
     return Config(
         database=base / general.get("veritabani", "kapici.db"),
         cameras=cameras,
@@ -91,4 +97,7 @@ def load(path: str | Path) -> Config:
         web_host=web.get("adres", "127.0.0.1"),
         web_port=int(web.get("port", 8450)),
         web_password=str(web.get("sifre", "")),
+        notify_url=str(notify.get("adres", "")),
+        notify_kinds=tuple(notify.get("olaylar", ("kamera", "role"))),
+        log_file=base / journal if journal else None,
     )

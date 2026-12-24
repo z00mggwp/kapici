@@ -104,6 +104,8 @@ def make_server(store: Store, gates: dict[str, tuple[Gate, str]], host: str, por
         }
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 30  # yarım bırakılan istek iş parçacığını sonsuza dek tutmasın
+
         def log_message(self, fmt, *args):
             log.debug("panel: " + fmt, *args)
 

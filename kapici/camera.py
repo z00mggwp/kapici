@@ -1,6 +1,7 @@
 """Kameradan (IP/RTSP, USB ya da video dosyası) kare alma."""
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Iterator
@@ -12,6 +13,14 @@ log = logging.getLogger("kapici")
 def _source(value) -> int | str:
     text = str(value)
     return int(text) if text.isdigit() else text
+
+
+def _prepare(source) -> None:
+    """IP kamerayı TCP'den oku (UDP'de kareler bozulur) ve yanıt vermeyeni 10 sn'de bırak."""
+    if isinstance(source, str) and source.lower().startswith(("rtsp://", "rtsps://")):
+        # Kullanıcı kendi seçeneklerini verdiyse dokunma. Süre mikrosaniye cinsinden.
+        os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS",
+                              "rtsp_transport;tcp|timeout;10000000")
 
 
 def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, object]]:
@@ -44,6 +53,7 @@ def frames(source, fps: float, stop: threading.Event) -> Iterator[tuple[float, o
         capture.release()
         return
 
+    _prepare(source)
     latest: list = [None]
     lock = threading.Lock()
 

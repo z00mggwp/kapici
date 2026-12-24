@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import logging
+import logging.handlers
 import os
 import sys
 import threading
@@ -16,7 +17,8 @@ from .camera import frames
 from .engine import Engine
 from .gate import Gate, GateError
 from .live import Live
-from .plates import is_turkish
+from .notify import CameraWatch, Notifier
+from .plates import display, is_turkish
 from .store import Store
 from .web import DECISIONS, make_server
 
@@ -46,6 +48,14 @@ def _crop(frame, area):
     return frame[int(top * height):int(bottom * height), int(left * width):int(right * width)]
 
 
+def _journal(path: Path, keep_days: int) -> logging.Handler:
+    """Günde bir dosya; plakalar içerdiği için kayıtlarla aynı süre saklanır."""
+    handler = logging.handlers.TimedRotatingFileHandler(
+        path, when="midnight", backupCount=keep_days if keep_days > 0 else 30, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    return handler
+
+
 def run(settings: config.Config, recognizer=None, stop: threading.Event | None = None) -> None:
     if not settings.cameras:
         raise ValueError("Ayar dosyasında hiç [[kamera]] yok.")
@@ -54,6 +64,7 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
 
         recognizer = Recognizer()
     stop = stop or threading.Event()
+    notifier = Notifier(settings.notify_url, settings.notify_kinds)
     store = Store(settings.database)
 
     def housekeeping() -> None:
@@ -74,9 +85,22 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
     threading.Thread(target=server.serve_forever, daemon=True).start()
     log.info("Panel: http://%s:%s", settings.web_host, server.server_address[1])
 
+    def report(camera: str):
+        def on_decision(plate: str, decision: str) -> None:
+            if decision == "role_hatasi":
+                notifier.send("role", camera, f"Kapıcı: {camera} kapısının rölesine ulaşılamıyor.")
+            elif decision == "kayitsiz":
+                notifier.send("kayitsiz", plate,
+                              f"Kapıcı: {camera} kapısında kayıtsız araç {display(plate)}.")
+            elif decision == "acildi":
+                notifier.forget("role", camera)
+
+        return on_decision
+
     def watch(camera: config.Camera) -> None:
         engine = Engine(store, gates[camera.name][0].open, camera.name, camera.direction,
-                        camera.open_for_all, settings.rules)
+                        camera.open_for_all, settings.rules,
+                        report(camera.name))
         stream = frames(camera.source, settings.fps, stop)
         for number, (now, frame) in enumerate(stream):
             try:
@@ -93,9 +117,11 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
     for thread in threads:
         thread.start()
     last_purge = time.monotonic()
+    health = CameraWatch(notifier, list(live.cameras), now=last_purge)
     try:
         while any(thread.is_alive() for thread in threads) and not stop.is_set():
             stop.wait(0.5)
+            health.check(live.online, time.monotonic())
             if time.monotonic() - last_purge > 3600:
                 housekeeping()
                 last_purge = time.monotonic()
@@ -106,6 +132,7 @@ def run(settings: config.Config, recognizer=None, stop: threading.Event | None =
             thread.join(timeout=5)
         server.shutdown()
         server.server_close()
+        notifier.flush()
         store.close()
 
 
@@ -136,6 +163,7 @@ def _parser() -> argparse.ArgumentParser:
     demo = sub.add_parser("demo", help="kamerasız deneme (uydurma araçlar, şifre: demo)")
     demo.add_argument("--port", type=int, default=8450)
     sub.add_parser("sifre", help="panel yönetici şifresini belirle ya da değiştir")
+    sub.add_parser("bildirim-test", help="bildirim adresine deneme iletisi gönder")
     test = sub.add_parser("kapi-test", help="kamera tanımındaki kapıya sinyal gönder")
     test.add_argument("kamera")
     return parser
@@ -172,7 +200,19 @@ def main(argv: list[str] | None = None) -> int:
 
         settings = config.load(args.ayar)
         if args.command == "calistir":
-            run(settings)
+            journal = _journal(settings.log_file, settings.keep_days) if settings.log_file else None
+            if journal:
+                logging.getLogger().addHandler(journal)
+                log.setLevel(logging.INFO)
+            try:
+                run(settings)
+            except Exception:
+                log.exception("Kapıcı durdu")  # pencere kapanırsa neden dosyada kalsın
+                raise
+            finally:
+                if journal:
+                    logging.getLogger().removeHandler(journal)
+                    journal.close()
             return 0
         if args.command == "kontrol":
             from .check import check
@@ -180,6 +220,14 @@ def main(argv: list[str] | None = None) -> int:
 
             folder = Path(args.ayar).resolve().parent
             return 0 if check(settings, Recognizer(), folder) else 1
+        if args.command == "bildirim-test":
+            if not settings.notify_url:
+                raise ValueError("Ayar dosyasında [bildirim] adres boş.")
+            notifier = Notifier(settings.notify_url, ("kamera",))
+            notifier.send("kamera", "test", "Kapıcı: deneme bildirimi.")
+            notifier.flush(10)
+            print("Gönderildi. Telefona gelmediyse yukarıdaki uyarıya bakın.")
+            return 0
         if args.command == "kapi-test":
             chosen = [c for c in settings.cameras if c.name == args.kamera]
             if not chosen:

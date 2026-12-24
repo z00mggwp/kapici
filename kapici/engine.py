@@ -37,13 +37,15 @@ class Engine:
     """Tek bir kameranın karar mantığı."""
 
     def __init__(self, store: Store, open_gate: Callable[[], None], camera: str,
-                 direction: str, open_for_all: bool = False, rules: Rules = Rules()):
+                 direction: str, open_for_all: bool = False, rules: Rules = Rules(),
+                 on_decision: Callable[[str, str], None] | None = None):
         self.store = store
         self.open_gate = open_gate
         self.camera = camera
         self.direction = direction
         self.open_for_all = open_for_all
         self.rules = rules
+        self.on_decision = on_decision
         self._seen: defaultdict[str, deque[float]] = defaultdict(deque)
         self._quiet: dict[str, tuple[float, str]] = {}  # plaka -> (bitiş, son karar)
 
@@ -113,4 +115,6 @@ class Engine:
                        resident.flat if resident else "", path,
                        name=resident.name if resident else "")
         log.info("%s %s: %s -> %s", self.camera, self.direction, plate, decision)
+        if self.on_decision:
+            self.on_decision(plate, decision)
         return decision

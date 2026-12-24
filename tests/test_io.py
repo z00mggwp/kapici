@@ -16,6 +16,7 @@ from kapici.cli import main
 from kapici.engine import Read
 from kapici.gate import Gate, GateError
 from kapici.live import Live
+from kapici.notify import CameraWatch, Notifier
 from kapici.store import Store
 from kapici.web import make_server
 
@@ -303,3 +304,56 @@ def test_panel_schedule_import_export_and_password(store):
         assert fetch(url + "/", headers=session)[0] == 200
         assert fetch(url + "/", headers=other)[0] == 303
         login(url, "yeni-sifre")
+
+
+@contextmanager
+def fake_inbox():
+    received = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            received.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+            self.send_response(200)
+            self.end_headers()
+
+    with serving(ThreadingHTTPServer(("127.0.0.1", 0), Handler)) as url:
+        yield url, received
+
+
+def test_camera_down_and_back_notifies_once_each():
+    with fake_inbox() as (url, received):
+        notifier = Notifier(url)
+        watch = CameraWatch(notifier, ["giris"], after=60)
+        up = {"giris": False}
+        for now in range(0, 300, 5):
+            watch.check(up.get, now)
+        up["giris"] = True
+        for now in range(300, 320, 5):
+            watch.check(up.get, now)
+        up["giris"] = False
+        for now in range(320, 420, 5):
+            watch.check(up.get, now)
+        notifier.flush()
+    assert [m.split()[-1] for m in received] == ["gelmiyor.", "geldi.", "gelmiyor."]
+
+
+def test_notifier_limits_kinds_and_repeats(caplog):
+    with fake_inbox() as (url, received):
+        notifier = Notifier(url)
+        assert notifier.send("role", "giris", "Şule", now=0)
+        assert not notifier.send("role", "giris", "x", now=599)
+        assert notifier.send("role", "giris", "y", now=601)
+        assert not notifier.send("kayitsiz", "34ABC123", "z", now=0)
+        notifier.flush()
+    assert received == ["Şule", "y"]
+    assert not Notifier("").send("role", "g", "x")
+    broken = Notifier("http://127.0.0.1:1/gizli-konu")
+    broken.send("role", "g", "x")
+    broken.flush()
+    assert "gönderilemedi" in caplog.text and "gizli-konu" not in caplog.text
+    for bad in ({"url": "ftp://x"}, {"kinds": ("hepsi",)}):
+        with pytest.raises(ValueError):
+            Notifier(**bad)

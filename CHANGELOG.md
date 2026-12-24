@@ -1,5 +1,12 @@
 # Değişiklikler
 
+## 0.5.0
+
+- IP kamera TCP üzerinden okunuyor; yanıt vermeyen kamera 30 yerine 10 saniyede bırakılıyor.
+- İsteğe bağlı bildirim: kamera görüntüsü kesilince, röleye ulaşılamayınca.
+- Günlük dosyası (`kapici.log`), kayıtlarla aynı süre saklanır.
+- Windows: çökerse yeniden başlar, `otomatik-baslat.bat` ile oturum açılışında başlar.
+
 ## 0.4.0
 
 - `kapici demo`: kamera ve röle olmadan deneme.

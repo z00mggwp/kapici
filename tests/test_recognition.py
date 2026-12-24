@@ -11,7 +11,8 @@ from scene import scene
 
 from kapici import config, demo
 from kapici.check import check
-from kapici.cli import run
+from kapici.cli import main, run
+from kapici.notify import Notifier
 from kapici.store import Store
 
 pytest.importorskip("fast_alpr")
@@ -108,3 +109,25 @@ def test_every_demo_plate_is_readable(recognizer):
     for plate, _ in demo.CYCLE:
         if plate:
             assert [r.text for r in recognizer(demo.draw(plate))] == [plate.replace(" ", "")]
+
+
+def test_run_writes_journal_and_reports_relay_failure(recognizer, tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(Notifier, "send", lambda self, kind, key, message: sent.append(kind))
+    video = tmp_path / "giris.avi"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (960, 640))
+    for _ in range(20):
+        writer.write(scene("34 ABC 123"))
+    writer.release()
+    path = tmp_path / "k.toml"
+    path.write_text(
+        '[panel]\nport=0\n[kapi.k]\ntur="http"\nadres="http://127.0.0.1:1"\n'
+        f"[[kamera]]\nad=\"giris\"\nkaynak='{video}'\nkapi=\"k\"\n"
+    )
+    store = Store(tmp_path / "kapici.db")
+    store.add("34ABC123")
+    store.close()
+    monkeypatch.setattr("kapici.recognizer.Recognizer", lambda: recognizer)
+    assert main(["-c", str(path), "calistir"]) == 0
+    assert "role" in sent
+    assert "34ABC123 -> role_hatasi" in (tmp_path / "kapici.log").read_text(encoding="utf-8")

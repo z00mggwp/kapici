@@ -116,6 +116,17 @@ internete port yönlendirmeyin.
 görürsünüz. Bilgisayar açılınca kendiliğinden başlaması için Linux'ta
 [`ornek/kapici.service`](ornek/kapici.service) dosyasını kullanabilirsiniz.
 
+## Başında kimse yokken
+
+- **Elektrik gidip gelince:** Linux'ta `ornek/kapici.service`, Windows'ta `otomatik-baslat.bat`
+  (bilgisayarın oturumu kendiliğinden açacak şekilde ayarlı olmalı). BIOS'ta "güç gelince
+  aç" seçeneğini de açın.
+- **Bir şey bozulunca:** `kapici.toml` içinde `[bildirim]` adresini verin, telefonunuza
+  [ntfy](https://ntfy.sh) uygulamasıyla haber gelsin; `kapici bildirim-test` ile deneyin.
+  ntfy.sh herkese açık bir sunucudur: konu adını tahmin edilemez seçin. `kayitsiz` olayını
+  eklerseniz plakalar o sunucuya gider (KVKK açısından varsayılan olarak kapalıdır).
+- **Sonradan ne olduğuna bakmak:** `kapici.log`.
+
 ## Ne kadar güvenli?
 
 Plaka tanıma **kolaylıktır, güvenlik sistemi değildir**. Kayıtlı bir plakanın çıktısını
